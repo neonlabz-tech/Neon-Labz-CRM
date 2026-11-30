@@ -1,6 +1,7 @@
 import { Field, SelectField, TextareaField } from "@/components/ui/field";
 import { ActionForm } from "@/components/ui/form";
-import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, DEPARTMENT_KINDS, EMPLOYMENT_STATUSES, HR_ROLES, LEAVE_TYPES, MEMBER_TYPES } from "@/lib/hrms";
+import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, DEPARTMENT_KINDS, EMPLOYMENT_STATUSES, HR_ROLES, MEMBER_TYPES } from "@/lib/hrms";
+import { LeaveFields } from "@/components/hrms/leave-fields";
 import { saveActivityAction, saveDepartmentAction, saveEmployeeAction, saveLeaveAction } from "@/server/hrms-actions";
 import { PasswordField } from "@/components/auth/password-field";
 
@@ -56,7 +57,7 @@ export function EmployeeForm({ values, departments }: { values: EmployeeValues; 
   );
 }
 
-export function LeaveForm({ values, employees }: { values: { id?: string; employee: string; date: string; type: string; description: string }; employees: Option[] }) {
+export function LeaveForm({ values, employees }: { values: { id?: string; employee: string; date: string; type: string; description: string; fromTime?: string; toTime?: string }; employees: Option[] }) {
   return (
     <ActionForm action={saveLeaveAction} submit="Save leave" toastOnSuccess={false} className={grid}>
       <Hidden id={values.id} />
@@ -65,7 +66,7 @@ export function LeaveForm({ values, employees }: { values: { id?: string; employ
         {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
       </SelectField>
       <Field label="Leave date" required name="date" type="date" defaultValue={values.date} />
-      <SelectField label="Leave type" required name="type" defaultValue={values.type}>{LEAVE_TYPES.map((t) => <option key={t}>{t}</option>)}</SelectField>
+      <LeaveFields type={values.type} fromTime={values.fromTime ?? ""} toTime={values.toTime ?? ""} />
       <div className="sm:col-span-2"><TextareaField label="Description" required name="description" defaultValue={values.description} rows={3} maxLength={1500} /></div>
     </ActionForm>
   );

@@ -35,12 +35,20 @@ export const employeeSchema = z
     if (v.password !== v.confirm) ctx.addIssue({ code: "custom", path: ["confirm"], message: "Passwords do not match." });
   });
 
+const clock = z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time.").or(z.literal("")).default("");
+
 export const leaveSchema = z.object({
   id: optionalId,
   employee: z.string().min(1, "Select a valid employee."),
   date: day,
   type: z.enum(LEAVE_TYPES, "Choose a leave type."),
   description: z.string().trim().min(1, "Describe the leave.").max(1500),
+  fromTime: clock,
+  toTime: clock,
+}).superRefine((leave, ctx) => {
+  if (!leave.fromTime) ctx.addIssue({ code: "custom", path: ["fromTime"], message: "Enter the time the leave starts." });
+  if (!leave.toTime) ctx.addIssue({ code: "custom", path: ["toTime"], message: "Enter the time the leave ends." });
+  if (leave.fromTime && leave.toTime && leave.toTime <= leave.fromTime) ctx.addIssue({ code: "custom", path: ["toTime"], message: "The end time must be after the start time." });
 });
 
 export const activitySchema = z.object({
