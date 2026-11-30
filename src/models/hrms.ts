@@ -24,12 +24,18 @@ const employee = new mongoose.Schema(
 );
 employee.index({ name: 1 });
 
+// In development the model can outlive a change to its fields; drop the old one so the new fields are saved.
+if (mongoose.models.Leave && !mongoose.models.Leave.schema.path("fromTime")) mongoose.deleteModel("Leave");
+
 const leave = new mongoose.Schema(
   {
     employee: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", required: true, index: true },
     date: { type: String, required: true, index: true },
     type: { type: String, enum: LEAVE_TYPES, required: true },
     description: { type: String, required: true, trim: true },
+    /** Only for a Short Leave: the hours it covers, as HH:mm. */
+    fromTime: { type: String, default: "" },
+    toTime: { type: String, default: "" },
   },
   { timestamps: true }
 );

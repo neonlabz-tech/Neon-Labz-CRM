@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { NoticeLink } from "@/components/notice-row";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,9 @@ import type { SearchParams } from "@/lib/pagination";
 import { formatDateTime } from "@/lib/utils";
 import { markNoticesReadAction } from "@/server/notice-actions";
 import { Notice } from "@/models/notice";
+import { StartDay } from "@/components/start-day";
 import { requireUser } from "@/lib/auth";
+import { ATTENDANCE_ROLES } from "@/lib/attendance";
 import { connectDb } from "@/lib/db";
 
 export const metadata = { title: "Dashboard" };
@@ -50,8 +53,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }[user.role];
   return (
     <>
+      {(ATTENDANCE_ROLES as readonly string[]).includes(user.role) && <Suspense fallback={null}><StartDay username={user.username} /></Suspense>}
       {board}
-      <Notices username={user.username} />
+      {/* The Project Manager reads these on the Notifications page, so the card is not repeated on their dashboard. */}
+      {user.role !== "pm" && <Notices username={user.username} />}
     </>
   );
 }

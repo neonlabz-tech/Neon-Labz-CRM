@@ -28,7 +28,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
   await connectDb();
   const [people, rows, total, editing] = await Promise.all([
     Employee.find().select("name username").sort({ name: 1 }).limit(500).lean(),
-    Leave.find(filter).select("employee date type description").sort({ date: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
+    Leave.find(filter).select("employee date type description fromTime toTime").sort({ date: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Leave.countDocuments(filter),
     isId(edit) ? Leave.findById(edit).lean() : null,
   ]);
@@ -40,7 +40,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
       <div className="mb-4 flex justify-end"><AddLink href="?new=1">Add leave</AddLink></div>
       {(adding || editing) && (
         <Panel title={editing ? "Edit leave" : "Add leave"} closeHref="/hrms/leaves">
-          <LeaveForm employees={options} values={editing ? { id: String(editing._id), employee: String(editing.employee), date: editing.date, type: editing.type, description: editing.description } : { employee: "", date: "", type: LEAVE_TYPES[0], description: "" }} />
+          <LeaveForm employees={options} values={editing ? { id: String(editing._id), employee: String(editing.employee), date: editing.date, type: editing.type, description: editing.description, fromTime: editing.fromTime ?? "", toTime: editing.toTime ?? "" } : { employee: "", date: "", type: LEAVE_TYPES[0], description: "" }} />
         </Panel>
       )}
       <SearchBar q="" placeholder="Filter leave records" filters={[
@@ -54,7 +54,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
           columns={[
             { header: "Employee", cell: (r) => nameOf.get(String(r.employee)) ?? "Unknown" },
             { header: "Leave date", cell: (r) => r.date },
-            { header: "Type", cell: (r) => r.type },
+            { header: "Type", cell: (r) => (r.fromTime && r.toTime ? `${r.type} · ${r.fromTime}–${r.toTime}` : r.type) },
             { header: "Description", cell: (r) => r.description },
             { header: "Actions", cell: (r) => <RowActions id={String(r._id)} editHref={`?edit=${r._id}`} remove={{ action: deleteLeaveAction, title: "Delete this leave record?", text: "This cannot be undone." }} /> },
           ]}
