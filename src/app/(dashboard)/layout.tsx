@@ -6,12 +6,15 @@ import { AreaTabs } from "@/components/area-tabs";
 import { Sidebar } from "@/components/sidebar";
 import { TopBar } from "@/components/top-bar";
 import { requireUser } from "@/lib/auth";
+import { followUpNotice } from "@/lib/follow-up-notice";
 import { navFor } from "@/lib/nav";
 import { ROLE_LABEL } from "@/lib/permissions";
 
 export default async function DashboardLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const user = await requireUser();
   if (user.mustChangePassword) redirect("/change-password");
+  // A salesperson gets today's follow-up count in their notifications the first time they open the CRM each day.
+  if (user.role === "sales" || user.role === "superadmin") await followUpNotice(user.username, user.role);
   const collapsed = (await cookies()).get("nl_sidebar")?.value === "1";
   const groups = navFor(user.role);
   const name = user.fullName || user.username;

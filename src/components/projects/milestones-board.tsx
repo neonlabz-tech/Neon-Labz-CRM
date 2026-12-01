@@ -14,7 +14,7 @@ import { canManageDepartment, MILESTONE_STATUS, taskStatusKeys, TASK_STATUS, typ
 
 type Person = { username: string; label: string };
 export type BoardMilestone = { _id: unknown; title: string; department: string; status: string; startDate?: string; dueDate?: string; assignees: string[] };
-export type BoardTask = { _id: unknown; milestoneId: unknown; code: string; title: string; priority: string; assigneeCode: string; startDate?: string; dueDate?: string; description?: string; status: string };
+export type BoardTask = { _id: unknown; milestoneId: unknown; code: string; title: string; priority: string; assigneeCode: string; startDate?: string; dueDate?: string; description?: string; status: string; estimatedHours?: number };
 
 type Props = {
   projectCode: string; type: ProjectType; role: Role; username: string;
@@ -42,7 +42,7 @@ export function MilestonesBoard({ projectCode, type, role, username, milestones,
           const canAdd = manager || (isEmployee && !finished);
           const views: (TaskView & { _id: string })[] = rows.map((t) => ({
             _id: String(t._id), id: String(t._id), code: t.code, title: t.title, priority: t.priority, assigneeCode: t.assigneeCode,
-            startDate: t.startDate ?? "", dueDate: t.dueDate ?? "", description: richToHtml(t.description ?? ""), status: t.status,
+            startDate: t.startDate ?? "", dueDate: t.dueDate ?? "", description: richToHtml(t.description ?? ""), status: t.status, estimatedHours: t.estimatedHours ?? 0,
           }));
           return (
             <Card key={id} className="border-transparent bg-gradient-to-b from-[#1c2142] via-[#4b1fa8] to-[#1c2142] text-white">
@@ -66,7 +66,7 @@ export function MilestonesBoard({ projectCode, type, role, username, milestones,
                 {taskStatusKeys(m.department).map((status) => (
                   <TaskColumn key={status} projectCode={projectCode} status={status} title={TASK_STATUS[status]} count={views.filter((t) => t.status === status).length} accepts={!finished && (manager || (isEmployee && status !== "done" && status !== "waiting"))}>
                     {views.filter((t) => t.status === status).map((t) => (
-                      <TaskCard key={t._id} projectCode={projectCode} milestoneId={id} task={t} manager={manager} mine={t.assigneeCode === username} locked={finished} department={m.department} employees={poolFor(m.department as Department)} minDate={m.startDate} maxDate={m.dueDate} />
+                      <TaskCard key={t._id} projectCode={projectCode} milestoneId={id} task={t} manager={manager} mine={t.assigneeCode === username} locked={finished} department={m.department} superAdmin={role === "superadmin"} employees={poolFor(m.department as Department)} minDate={m.startDate} maxDate={m.dueDate} />
                     ))}
                   </TaskColumn>
                 ))}
@@ -76,7 +76,7 @@ export function MilestonesBoard({ projectCode, type, role, username, milestones,
                 <InlineForms>
                   <details className="mt-4">
                     <summary className="cursor-pointer text-sm font-semibold text-brand-200 hover:text-white">Add a task</summary>
-                    <div className="mt-3 rounded-xl bg-white p-4 text-ink"><TaskForm projectCode={projectCode} milestoneId={id} employees={poolFor(m.department as Department)} manager={manager} department={m.department} minDate={m.startDate} maxDate={m.dueDate} /></div>
+                    <div className="mt-3 rounded-xl bg-white p-4 text-ink"><TaskForm projectCode={projectCode} milestoneId={id} employees={poolFor(m.department as Department)} manager={manager} department={m.department} superAdmin={role === "superadmin"} minDate={m.startDate} maxDate={m.dueDate} /></div>
                   </details>
                 </InlineForms>
               )}

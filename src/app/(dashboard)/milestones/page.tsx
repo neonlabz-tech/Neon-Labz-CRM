@@ -1,5 +1,9 @@
+import { Pencil } from "lucide-react";
+import { MilestoneDelete } from "@/components/projects/milestone-delete";
+import { MilestoneForm } from "@/components/projects/milestone-form";
 import { AccessBar } from "@/components/projects/access-bar";
 import { MilestoneAddForm } from "@/components/projects/milestone-add-form";
+import { BoardDialog, BoardTrigger } from "@/components/projects/board-dialog";
 import { MilestonesBoard } from "@/components/projects/milestones-board";
 import { DialogButton } from "@/components/ui/dialog-button";
 import { Badge } from "@/components/ui/badge";
@@ -73,12 +77,13 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
   const marketing = employees.filter((e) => marketingSet.has(e.username));
   const mixed = employees.map((e) => ({ ...e, label: `${e.label} · ${marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
   // Clicking a project or a milestone opens that project's task board: drag a task to a new column to change its status.
-  const boardDialog = (project: (typeof projects)[number], trigger: React.ReactNode) => {
+  // The board is built once for each project on the page; every cell that names the project opens that one window.
+  const boardWindow = (project: (typeof projects)[number]) => {
     const type = project.type as ProjectType;
     const parts = partsOf(type);
     const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type, d));
     return (
-      <DialogButton wide label="Milestones and tasks" title={project.name} subtitle={`${project.code} · ${project.clientName} · ${type}`} trigger={trigger}>
+      <BoardDialog key={project.code} code={project.code} title={project.name} subtitle={`${project.code} · ${project.clientName} · ${type}`}>
         <MilestonesBoard
           projectCode={project.code}
           projectStart={project.startDate}
@@ -93,9 +98,10 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
           marketing={marketing}
           mixed={lanes.length > 1 ? mixed : lanes[0] === "marketing" ? marketing : software}
         />
-      </DialogButton>
+      </BoardDialog>
     );
   };
+  const boardDialog = (project: (typeof projects)[number], trigger: React.ReactNode) => <BoardTrigger code={project.code}>{trigger}</BoardTrigger>;
   // The Assigned filter lists the people of the part the signed-in person runs; the Super Admin sees everyone.
   const assignable = employees.filter((e) => admin || (user.role === "marketing" ? marketingSet.has(e.username) : !marketingSet.has(e.username)));
   const keep = { ...keepOwn(own), ...(pm ? { pm } : {}) };
@@ -133,9 +139,26 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
             { header: "Due", cell: (r) => formatDay(r.dueDate) },
             { header: "Assigned", cell: (r) => (r.assignees.length ? r.assignees.join(", ") : "—") },
             { header: "Status", cell: (r) => <Badge tone={tone(r.status)}>{MILESTONE_STATUS[r.status as keyof typeof MILESTONE_STATUS]}</Badge> },
+            {
+              header: "Actions",
+              cell: (r) => {
+                const project = byId.get(String(r.projectId));
+                if (!project || !canManageDepartment(user.role, project.type as ProjectType, r.department as Department)) return "—";
+                const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, project.type as ProjectType, d));
+                return (
+                  <span className="flex items-center gap-2">
+                    <DialogButton label="Edit milestone" title="Edit milestone" subtitle={`${project.code} · ${r.title}`} icon={<Pencil className="h-4 w-4" />}>
+                      <MilestoneForm admin={admin} projectCode={project.code} type={project.type as ProjectType} allowed={lanes} employees={r.department === "marketing" ? marketing : software} milestone={{ id: String(r._id), title: r.title, startDate: r.startDate ?? "", dueDate: r.dueDate ?? "", department: r.department as Department, assignees: r.assignees }} minDate={project.startDate ?? ""} maxDate={project.dueDate ?? ""} />
+                    </DialogButton>
+                    <MilestoneDelete code={project.code} id={String(r._id)} title={r.title} />
+                  </span>
+                );
+              },
+            },
           ]}
         />
       )}
+      {[...new Set(rows.map((r) => String(r.projectId)))].map((id) => { const project = byId.get(id); return project ? boardWindow(project) : null; })}
       <Pagination page={page} total={total} query={{ q, status, assigned, ...keep }} />
     </>
   );

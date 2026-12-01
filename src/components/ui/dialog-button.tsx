@@ -17,6 +17,8 @@ type Props = {
   variant?: "primary" | "outline" | "secondary";
   /** Shows this as a plain link-style trigger (for example a project name) instead of a button. */
   trigger?: React.ReactNode;
+  /** A full-size button (like New project) instead of the small one. */
+  large?: boolean;
   /** A wide window, for a board or a table. */
   wide?: boolean;
   children: React.ReactNode;
@@ -26,14 +28,14 @@ type Props = {
  * A button that opens a window over the page; the content is passed in as children.
  * A window that only shows details closes on Esc, X, Close or an outside click; one with a form follows the DialogShell rules.
  */
-export function DialogButton({ label, title, subtitle, icon, headerIcon, text, variant = "outline", trigger, wide, children }: Props) {
+export function DialogButton({ label, title, subtitle, icon, headerIcon, text, variant = "outline", trigger, wide, large = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
       {trigger ? (
         <button type="button" title={label} aria-label={label} onClick={() => ref.current?.showModal()} className="text-left font-semibold text-brand-700 hover:underline">{trigger}</button>
       ) : (
-        <Button size={icon ? "iconSm" : "sm"} variant={variant} title={label} aria-label={label} onClick={() => ref.current?.showModal()}>
+        <Button size={icon ? "iconSm" : large ? "md" : "sm"} variant={variant} title={label} aria-label={label} onClick={() => ref.current?.showModal()}>
           {icon ?? text ?? label}
         </Button>
       )}

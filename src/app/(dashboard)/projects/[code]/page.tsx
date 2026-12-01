@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArchiveProject } from "@/components/projects/project-actions";
 import { ProjectSeen } from "@/components/projects/project-seen";
+import { BulkUpload } from "@/components/projects/bulk-upload";
 import { MilestonesBoard } from "@/components/projects/milestones-board";
 import { TeamForm } from "@/components/projects/team-form";
 import { Badge } from "@/components/ui/badge";
@@ -97,6 +98,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         </div>
       )}
 
+      {lanes.length > 0 && !isEmployee && !fromWork && <div className="mb-3 flex justify-end"><BulkUpload projectCode={project.code} /></div>}
       <MilestonesBoard projectStart={project.startDate} projectDue={project.dueDate} projectCode={project.code} type={type} role={user.role} username={user.username} milestones={shownMilestones} tasks={tasks} lanes={lanes} software={softwareEmployees} marketing={marketingEmployees} mixed={lanes.length > 1 ? mixedPool : poolFor(lanes[0] ?? "software")} />
     </>
   );

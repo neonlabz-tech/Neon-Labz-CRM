@@ -66,7 +66,7 @@ export async function saveEmployeeAction(_: ActionState, formData: FormData): Pr
   if (id) {
     const existing = isId(id) ? await Employee.findById(id) : null;
     if (!existing) return fail("That employee was not found.");
-    existing.set({ name: data.name, email: data.email, phone: data.phone, join: data.join, title, status: data.status });
+    existing.set({ name: data.name, email: data.email, phone: data.phone, join: data.join, title, status: data.status, workType: data.workType });
     await existing.save();
     const login: Record<string, unknown> = { fullName: data.name, email: data.email, phone: data.phone, active: data.status === "Active" };
     if (password) Object.assign(login, { ...(await passwordFields(password)), mustChangePassword: true });

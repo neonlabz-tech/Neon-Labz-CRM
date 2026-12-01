@@ -11,7 +11,7 @@ import { LeadRowActions } from "@/components/leads/lead-actions";
 import { Badge } from "@/components/ui/badge";
 import { DialogButton } from "@/components/ui/dialog-button";
 import { ColorCard, EmptyState, PageHeader } from "@/components/ui/card";
-import { todayISO } from "@/lib/dates";
+import { addDays, todayISO } from "@/lib/dates";
 import { DataTable } from "@/components/ui/data-table";
 import { Pagination, SearchBar } from "@/components/ui/list-controls";
 import { requireAction } from "@/lib/auth";
@@ -56,7 +56,22 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (admin && range.seller) scope.owner = range.seller;
   const created = dayRange(range);
   if (created) scope.date = created;
-  const filter: Record<string, unknown> = { ...scope };
+  // Follow-up views: the leads whose next follow-up falls on a day, whenever they were added. A lead that is converted or lost needs none.
+  const open: Record<string, unknown> = { status: { $nin: ["Converted", "Lost"] } };
+  const fuKey = param(sp, "fu");
+  const fu = ["today", "overdue", "tomorrow", "week", "none"].includes(fuKey) ? fuKey : "";
+  const onRaw = param(sp, "on");
+  const on = /^\d{4}-\d{2}-\d{2}$/.test(onRaw) ? onRaw : "";
+  const followBase: Record<string, unknown> = { ...scope };
+  delete followBase.date;
+  const nextClause: Record<string, unknown> | null = on ? { next: on }
+    : fu === "today" ? { next: today }
+    : fu === "overdue" ? { next: { $gt: "", $lt: today } }
+    : fu === "tomorrow" ? { next: addDays(today, 1) }
+    : fu === "week" ? { next: { $gt: today, $lte: addDays(today, 7) } }
+    : fu === "none" ? { next: { $in: ["", null] } }
+    : null;
+  const filter: Record<string, unknown> = nextClause ? { ...followBase, ...open, ...nextClause } : { ...scope };
   if (LEAD_STAGES.includes(status as never)) filter.status = status;
   if (LEAD_SOURCES.includes(source as never)) filter.source = source;
   if (q) {
@@ -66,15 +81,18 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   await connectDb();
   const sellers = user.role === "superadmin" ? await User.find({ role: "sales" }).select("username fullName").sort({ username: 1 }).lean() : [];
-  // A lead that is converted or lost no longer needs a follow-up.
-  const open: Record<string, unknown> = { status: { $nin: ["Converted", "Lost"] } };
-  const [rows, total, everyLead, overdueCount, dueToday, converted] = await Promise.all([
-    Lead.find(filter).select("leadId business phone email address businessType source service status next notes clientCode owner createdAt date calls").sort({ createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
+  const [rows, total, everyLead, overdueCount, dueToday, converted, fuToday, fuOverdue, fuTomorrow, fuWeek, fuNone] = await Promise.all([
+    Lead.find(filter).select("leadId business phone email address businessType source service status next notes clientCode owner createdAt date calls").sort(nextClause && fu !== "none" ? { next: 1, createdAt: -1 } : { createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Lead.countDocuments(filter),
     Lead.countDocuments(scope),
     Lead.countDocuments({ ...scope, ...open, next: { $gt: "", $lt: today } } as Record<string, unknown>),
     Lead.countDocuments({ ...scope, ...open, next: today } as Record<string, unknown>),
     Lead.countDocuments({ ...scope, status: "Converted" }),
+    Lead.countDocuments({ ...followBase, ...open, next: today } as Record<string, unknown>),
+    Lead.countDocuments({ ...followBase, ...open, next: { $gt: "", $lt: today } } as Record<string, unknown>),
+    Lead.countDocuments({ ...followBase, ...open, next: addDays(today, 1) } as Record<string, unknown>),
+    Lead.countDocuments({ ...followBase, ...open, next: { $gt: today, $lte: addDays(today, 7) } } as Record<string, unknown>),
+    Lead.countDocuments({ ...followBase, ...open, next: { $in: ["", null] } } as Record<string, unknown>),
   ]);
   const overdue = (r: (typeof rows)[number]) => Boolean(r.next) && r.next < today && r.status !== "Converted" && r.status !== "Lost";
   const callItems = (r: (typeof rows)[number]) => (r.calls ?? []).map((c, index) => ({ index, outcome: c.outcome, status: c.status, next: c.next ?? "", note: c.note ?? "", when: formatDateTime(c.createdAt) }));
@@ -138,7 +156,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <ColorCard tone={1} label="Due Today" value={dueToday} icon={<CalendarClock className="h-5 w-5" />} />
         <ColorCard tone={3} label="Converted" value={converted} icon={<CheckCircle2 className="h-5 w-5" />} />
       </div>
-      <SearchBar q={q} keep={keepOwn(own)} placeholder="Search by name, lead ID, phone or client code" range={picked} filters={[{ name: "status", label: "All stages", value: status, options: LEAD_STAGES.map((s) => ({ value: s, label: s })) }, { name: "source", label: "All sources", value: source, options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) }, ...(admin ? [{ name: "seller", label: "All salespeople", value: range.seller, options: sellers.map((u) => ({ value: u.username, label: u.fullName || u.username })) }] : [])]} />
+      {user.role === "sales" && !fu && !on && fuToday + fuOverdue > 0 && (
+        <Link prefetch={false} href={fuToday ? "/leads?fu=today" : "/leads?fu=overdue"} className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-5 py-3 text-sm font-semibold text-brand-800 hover:bg-brand-100">
+          <span>Follow-ups today: {fuToday}{fuOverdue ? ` · Overdue: ${fuOverdue}` : ""}</span>
+          <span className="text-brand-600">Show the list →</span>
+        </Link>
+      )}
+      <SearchBar q={q} keep={{ ...keepOwn(own), ...(on ? { on } : {}) }} placeholder="Search by name, lead ID, phone or client code" range={picked} filters={[{ name: "fu", label: "All follow-ups", value: fu, options: [{ value: "today", label: `Today (${fuToday})` }, { value: "overdue", label: `Overdue (${fuOverdue})` }, { value: "tomorrow", label: `Tomorrow (${fuTomorrow})` }, { value: "week", label: `Next 7 days (${fuWeek})` }, { value: "none", label: `No date (${fuNone})` }] }, { name: "status", label: "All stages", value: status, options: LEAD_STAGES.map((s) => ({ value: s, label: s })) }, { name: "source", label: "All sources", value: source, options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) }, ...(admin ? [{ name: "seller", label: "All salespeople", value: range.seller, options: sellers.map((u) => ({ value: u.username, label: u.fullName || u.username })) }] : [])]} />
       {rows.length === 0 ? (
         <EmptyState title="No leads found" text="Add a lead, or change your search." />
       ) : (
@@ -177,7 +201,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           ]}
         /></Bulk>
       )}
-      <Pagination page={page} total={total} query={{ q, status, source, period, from: picked.from, to: picked.to, seller: range.seller, ...keepOwn(own) }} />
+      <Pagination page={page} total={total} query={{ q, status, source, period, from: picked.from, to: picked.to, seller: range.seller, fu, on, ...keepOwn(own) }} />
         </>
       )}
     </>

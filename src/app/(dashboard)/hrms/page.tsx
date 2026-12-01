@@ -32,7 +32,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
   await connectDb();
   const [departments, rows, total, editing] = await Promise.all([
     Department.find().select("name").sort({ name: 1 }).lean(),
-    Employee.find(filter).select("username name email phone join title status memberType department").sort({ name: 1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
+    Employee.find(filter).select("username name email phone join title status memberType department workType").sort({ name: 1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Employee.countDocuments(filter),
     isId(edit) ? Employee.findById(edit).lean() : null,
   ]);
@@ -50,7 +50,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
             values={editing ? {
               id: String(editing._id), name: editing.name, email: editing.email, phone: editing.phone, join: editing.join,
               role: known.includes(editing.title) ? editing.title : "Custom Role", customRole: known.includes(editing.title) ? "" : editing.title,
-              status: editing.status, department: String(editing.department), memberType: editing.memberType,
+              status: editing.status, department: String(editing.department), memberType: editing.memberType, workType: editing.workType ?? "Full-time",
             } : { name: "", email: "", phone: "", join: "", role: "Intern", customRole: "", status: "Active", department: "", memberType: "team" }}
           />
         </Panel>
@@ -66,7 +66,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
           columns={[
             { header: "Employee", cell: (r) => <span>{r.name} <span className="font-normal text-muted">· {r.username}</span></span> },
             { header: "Department", cell: (r) => nameOf.get(String(r.department)) ?? "—" },
-            { header: "Role", cell: (r) => `${r.title} · ${r.memberType === "admin" ? "Admin" : "Team"}` },
+            { header: "Role", cell: (r) => `${r.title} · ${r.memberType === "admin" ? "Admin" : "Team"}${r.workType && r.workType !== "Full-time" ? ` · ${r.workType}` : ""}` },
             { header: "Contact", cell: (r) => <span>{r.email}<br /><span className="text-muted">{formatPhone(r.phone)}</span></span> },
             { header: "Joined", cell: (r) => r.join },
             { header: "Status", cell: (r) => <Badge tone={r.status === "Active" ? "success" : "danger"}>{r.status}</Badge> },

@@ -106,14 +106,17 @@ export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: P
 
       <aside className={cn("relative hidden shrink-0 transition-[width] duration-200 lg:block", collapsed ? "w-[72px]" : "w-60")}>
         {/* The colour sits on the screen-high sticky box, so it stays the same however long the page is. */}
-        <div className={cn("sticky top-0 h-screen", background)}>{panel(collapsed)}</div>
-        <button
-          onClick={toggle}
-          className="absolute -right-3 top-8 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-muted shadow hover:text-brand-700"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          <ChevronsLeft className={cn("h-3.5 w-3.5 transition-transform", collapsed && "rotate-180")} />
-        </button>
+        <div className={cn("sticky top-0 h-screen", background)}>
+          {panel(collapsed)}
+          {/* Inside the sticky box, so the button stays beside the sidebar when the page scrolls. */}
+          <button
+            onClick={toggle}
+            className="absolute -right-3 top-8 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-muted shadow hover:text-brand-700"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <ChevronsLeft className={cn("h-3.5 w-3.5 transition-transform", collapsed && "rotate-180")} />
+          </button>
+        </div>
       </aside>
     </>
   );

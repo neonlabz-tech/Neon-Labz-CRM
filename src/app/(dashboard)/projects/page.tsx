@@ -6,6 +6,7 @@ import { ArchiveProject } from "@/components/projects/project-actions";
 import { ProjectView } from "@/components/projects/project-view";
 import { MilestonesBoard } from "@/components/projects/milestones-board";
 import { Badge } from "@/components/ui/badge";
+import { BulkUpload } from "@/components/projects/bulk-upload";
 import { EmptyState, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
 import { DialogButton } from "@/components/ui/dialog-button";
@@ -70,8 +71,11 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     marketingUsernames(),
   ]);
   const employees = people.map((p) => ({ username: p.username, label: p.fullName ? `${p.fullName} (${p.username})` : p.username }));
-  const milestones = await Milestone.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean();
-  const taskRows = await Task.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department").sort({ createdAt: 1 }).lean();
+  // The two reads do not depend on each other, so they run together.
+  const [milestones, taskRows] = await Promise.all([
+    Milestone.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
+    Task.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department").sort({ createdAt: 1 }).lean(),
+  ]);
   // Each person sees the part of the project they run: Software for the project manager, Marketing for the marketing head, both for the Super Admin.
   const partsOf = (type: ProjectType): Department[] => (["software", "marketing"] as Department[]).filter((d) => (admin && lens === user.role) || canManageDepartment(lens, type, d));
   const progressOf = (id: unknown, type: ProjectType) => {
@@ -108,7 +112,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     );
   };
   const viewDialog = (r: (typeof rows)[number], trigger?: React.ReactNode) => (
-    <ProjectView project={{ ...r, status: statusFor(lens, r) }} partsLine={user.role === "superadmin" ? partsLine(r) : ""} parts={partsOf(r.type as ProjectType)} milestones={milestones} tasks={taskRows} trigger={trigger} />
+    <ProjectView project={{ ...r, status: statusFor(lens, r) }} partsLine={user.role === "superadmin" ? partsLine(r) : ""} parts={partsOf(r.type as ProjectType)} milestones={milestones.filter((m) => String(m.projectId) === String(r._id))} tasks={taskRows.filter((t) => String(t.projectId) === String(r._id))} trigger={trigger} />
   );
   const active = tally.filter((p) => !p.archived);
   const inProgress = active.filter((p) => statusFor(lens, p) === "in-progress").length;
@@ -121,6 +125,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Projects" subtitle={own ? "Your projects, sprints, milestones and reports." : showArchived ? "Projects in history." : "Delivery work for clients."}>
         <div className="flex gap-2">
           <Link prefetch={false} href={`/projects${showArchived ? "" : "?archived=1"}${own ? `${showArchived ? "?" : "&"}own=1` : pm ? `${showArchived ? "?" : "&"}pm=${encodeURIComponent(pm)}` : ""}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-semibold hover:bg-brand-50">{showArchived ? "Active projects" : <><History className="h-4 w-4" />History</>}</Link>
+          {!showArchived && rows.some((p) => canManageDepartment(user.role, p.type as ProjectType, "software") || canManageDepartment(user.role, p.type as ProjectType, "marketing")) && <BulkUpload projects={rows.filter((p) => canManageDepartment(user.role, p.type as ProjectType, "software") || canManageDepartment(user.role, p.type as ProjectType, "marketing")).map((p) => ({ code: p.code, name: p.name }))} />}
           <Link prefetch={false} href={own ? "/projects/new?own=1" : "/projects/new"} className="brand-gradient inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"><Plus className="h-4 w-4" />New project</Link>
         </div>
       </PageHeader>

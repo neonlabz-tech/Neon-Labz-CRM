@@ -12,6 +12,8 @@ import { PRIORITY, TASK_STATUS } from "@/lib/projects";
 import { Project } from "@/models/project";
 import { Notice } from "@/models/notice";
 import { Task } from "@/models/task";
+import { CompanyTask } from "@/models/company-task";
+import { CompanyMilestone } from "@/models/company-milestone";
 import { AlertTriangle, CheckCircle2, Clock, ListTodo } from "lucide-react";
 
 export const metadata = { title: "My work" };
@@ -49,6 +51,10 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     // Not finished and past the due date.
     Task.countDocuments({ assigneeCode: user.username, ...inHistory, status: { $in: ["not-started", "in-progress"] }, dueDate: { $ne: "", $lt: todayISO() } }),
   ]);
+  // Company tasks the person took, shown with their projects' tasks.
+  const company = await CompanyTask.find({ assignee: user.username }).select("title dueDate status milestoneId").sort({ createdAt: -1 }).limit(100).lean();
+  const companyMilestones = company.length ? await CompanyMilestone.find({ _id: { $in: company.map((c) => c.milestoneId) } }).select("title").lean() : [];
+  const milestoneName = new Map(companyMilestones.map((m) => [String(m._id), m.title]));
   const unreadOf = (code: string) => unread.find((u) => u._id === `/projects/${code}`)?.n ?? 0;
   const shown = projectFilter ? tasks.filter((t) => String(t.projectId) === projectFilter) : tasks;
   const count = (status: string) => totals.find((t) => t._id === status)?.n ?? 0;
@@ -81,6 +87,27 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
             </Link>
           ))}
         </div>
+      )}
+
+      {company.length > 0 && (
+        <>
+          <h2 className="mb-3 text-lg font-bold">My company tasks</h2>
+          <ul className="mb-8 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
+            {company.map((c) => (
+              <li key={String(c._id)} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <div>
+                  <p className="font-semibold">{c.title}</p>
+                  <p className="text-xs text-muted">Company milestone · {milestoneName.get(String(c.milestoneId)) ?? ""}{c.dueDate ? ` · due ${c.dueDate}` : ""}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {c.dueDate && c.dueDate < today && (c.status === "not-started" || c.status === "in-progress") && <Badge tone="danger">Late</Badge>}
+                  <Badge tone={c.status === "done" ? "success" : c.status === "in-progress" ? "info" : "brand"}>{c.status === "completed" ? "Ready for review" : TASK_STATUS[c.status as keyof typeof TASK_STATUS]}</Badge>
+                  <Link prefetch={false} href="/company-tasks" className="font-semibold text-brand-700 hover:underline">Open</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <h2 className="mb-3 text-lg font-bold">My tasks</h2>

@@ -1,6 +1,7 @@
 import { Field, SelectField } from "@/components/ui/field";
 import { AUDIENCES } from "@/lib/audience";
 import { ActionForm } from "@/components/ui/form";
+import { addDays, todayISO } from "@/lib/dates";
 import { saveMilestoneAction } from "@/server/project-actions";
 
 type MilestoneView = { id: string; title: string; startDate: string; dueDate: string; department: "software" | "marketing"; assignees: string[] };
@@ -14,13 +15,16 @@ type Props = {
 };
 
 export function MilestoneForm({ projectCode, type, allowed, employees, milestone, admin = false, minDate, maxDate }: Props) {
+  // Less than 2 days before the due date (or after it), only the Super Admin can change the milestone dates.
+  const locked = Boolean(milestone?.dueDate) && !admin && todayISO() > addDays(milestone?.dueDate ?? "", -2);
   return (
     <ActionForm action={saveMilestoneAction} submit={milestone ? "Save milestone" : "Add milestone"} resetOnSuccess={!milestone} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="projectCode" value={projectCode} />
       {milestone && <input type="hidden" name="id" value={milestone.id} />}
       <div className="sm:col-span-2"><Field label="Milestone" name="title" defaultValue={milestone?.title} required /></div>
-      <Field label="Start" name="startDate" type="date" defaultValue={milestone?.startDate} min={minDate || undefined} max={maxDate || undefined} />
-      <Field label="Due" required name="dueDate" type="date" defaultValue={milestone?.dueDate} min={minDate || undefined} max={maxDate || undefined} />
+      <Field label="Start" name="startDate" type="date" defaultValue={milestone?.startDate} min={minDate || undefined} max={maxDate || undefined} readOnly={locked} />
+      <Field label="Due" required name="dueDate" type="date" defaultValue={milestone?.dueDate} min={minDate || undefined} max={maxDate || undefined} readOnly={locked} />
+      {locked && <p className="text-xs text-warning sm:col-span-2">The milestone dates can only be changed up to 2 days before the due date. Ask the Super Admin to change them.</p>}
       {(minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {minDate || "…"} → {maxDate || "…"}.</p>}
       {admin && !milestone && type === "both" ? (
         <>

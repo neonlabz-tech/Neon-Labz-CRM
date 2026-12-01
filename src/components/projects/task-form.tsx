@@ -1,19 +1,25 @@
-import { Field, SelectField } from "@/components/ui/field";
+import { Field, SelectField, TextareaField } from "@/components/ui/field";
+import { DialogButton } from "@/components/ui/dialog-button";
 import { RichText } from "@/components/ui/rich-text";
 import { ActionForm } from "@/components/ui/form";
+import { addDays, todayISO } from "@/lib/dates";
 import { PRIORITY, taskStatusKeys, TASK_STATUS } from "@/lib/projects";
+import { requestExtensionAction } from "@/server/extension-actions";
 import { saveTaskAction } from "@/server/task-actions";
 
 export type TaskView = {
   id: string; code: string; title: string; priority: string; assigneeCode: string; startDate: string; dueDate: string;
-  description: string; status: string;
+  description: string; status: string; estimatedHours: number;
 };
-type Props = { projectCode: string; milestoneId: string; task?: TaskView; employees: { username: string; label: string }[]; manager: boolean; department?: string; minDate?: string; maxDate?: string };
+type Props = { projectCode: string; milestoneId: string; task?: TaskView; employees: { username: string; label: string }[]; manager: boolean; department?: string; superAdmin?: boolean; minDate?: string; maxDate?: string };
 
-export function TaskForm({ projectCode, milestoneId, task, employees, manager, department = "software", minDate, maxDate }: Props) {
+export function TaskForm({ projectCode, milestoneId, task, employees, manager, department = "software", superAdmin = false, minDate, maxDate }: Props) {
+  // Less than 2 days before the due date (or after it), only the Super Admin can change the due date.
+  const dueLocked = Boolean(task?.dueDate) && !superAdmin && todayISO() > addDays(task?.dueDate ?? "", -2);
   const allowed = taskStatusKeys(department);
   const statuses = Object.entries(TASK_STATUS).filter(([key]) => allowed.includes(key as keyof typeof TASK_STATUS) && (manager || (key !== "done" && key !== "waiting")));
   return (
+    <>
     <ActionForm action={saveTaskAction} submit={task ? "Save task" : "Add task"} resetOnSuccess={!task} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="projectCode" value={projectCode} />
       <input type="hidden" name="milestoneId" value={milestoneId} />
@@ -32,9 +38,28 @@ export function TaskForm({ projectCode, milestoneId, task, employees, manager, d
         </SelectField>
       )}
       <Field label="Start" name="startDate" type="date" defaultValue={task?.startDate} min={minDate || undefined} max={maxDate || undefined} />
-      <Field label="Due" name="dueDate" type="date" defaultValue={task?.dueDate} min={minDate || undefined} max={maxDate || undefined} />
-      {(minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Task dates must be within the milestone: {minDate || "…"} → {maxDate || "…"}.</p>}
+      <Field label="Due" name="dueDate" type="date" defaultValue={task?.dueDate} min={minDate || undefined} max={superAdmin ? undefined : maxDate || undefined} readOnly={dueLocked} />
+      {dueLocked && <p className="text-xs text-warning sm:col-span-2">The due date can only be changed up to 2 days before it. Ask the Super Admin to change it.</p>}
+      <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+        <Field label="Estimated hours" name="estimatedHours" type="number" step="1" min="0" max="200" required defaultValue={task ? String(Math.floor(Math.round((task.estimatedHours || 0) * 60) / 60)) : ""} placeholder="e.g. 2" />
+        <Field label="Minutes" name="estimatedMinutes" type="number" step="5" min="0" max="59" defaultValue={task ? String(Math.round((task.estimatedHours || 0) * 60) % 60) : "0"} placeholder="e.g. 30" />
+      </div>
+      {(minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Task dates must be within the milestone: {minDate || "…"} → {maxDate || "…"}.{superAdmin ? " A later due date moves the milestone too." : ""}</p>}
       <div className="sm:col-span-2"><RichText label="Details" name="description" defaultValue={task?.description} placeholder="Add the task breakdown, links or notes." /></div>
     </ActionForm>
+    {dueLocked && task && (
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">Need more time? Ask the Super Admin.</p>
+        <DialogButton large label="Request extension" title="Request extension" subtitle={`${task.code} · ${task.title}`} text="Request extension">
+        <ActionForm action={requestExtensionAction} submit="Send request" resetOnSuccess className="grid gap-3 sm:grid-cols-2">
+          <input type="hidden" name="projectCode" value={projectCode} />
+          <input type="hidden" name="taskId" value={task.id} />
+          <Field label="New due date" name="newDue" type="date" min={task.dueDate} required />
+          <div className="sm:col-span-2"><TextareaField label="Reason" name="reason" rows={2} required /></div>
+        </ActionForm>
+        </DialogButton>
+      </div>
+    )}
+    </>
   );
 }

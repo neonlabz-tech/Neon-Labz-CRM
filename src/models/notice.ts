@@ -12,6 +12,8 @@ const schema = new mongoose.Schema(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 schema.index({ to: 1, read: 1, createdAt: -1 });
+/** The bell lists a person's latest notifications, read or not. */
+schema.index({ to: 1, createdAt: -1 });
 
 export type NoticeDoc = InferSchemaType<typeof schema>;
 // A model registered before "projectSeen" existed would drop it when saving, so it is registered again.

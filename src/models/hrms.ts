@@ -1,11 +1,14 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
-import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, EMPLOYMENT_STATUSES, LEAVE_TYPES } from "@/lib/hrms";
+import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, EMPLOYMENT_STATUSES, LEAVE_TYPES, WORK_TYPES } from "@/lib/hrms";
 
 const department = new mongoose.Schema(
   { name: { type: String, required: true, trim: true }, role: { type: String, enum: ["pm", "marketing", "sales"], required: true } },
   { timestamps: true }
 );
 department.index({ name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
+
+// In development the model can outlive a change to its fields; drop the old one so the new fields are saved.
+if (mongoose.models.Employee && !mongoose.models.Employee.schema.path("workType")) mongoose.deleteModel("Employee");
 
 const employee = new mongoose.Schema(
   {
@@ -19,6 +22,7 @@ const employee = new mongoose.Schema(
     status: { type: String, enum: EMPLOYMENT_STATUSES, default: "Active", index: true },
     department: { type: mongoose.Schema.Types.ObjectId, ref: "Department", required: true, index: true },
     memberType: { type: String, enum: ["admin", "team"], required: true },
+    workType: { type: String, enum: WORK_TYPES, default: "Full-time" },
   },
   { timestamps: true }
 );

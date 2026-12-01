@@ -11,18 +11,18 @@ export function SearchBar({ q, placeholder, filters = [], keep = {}, range }: { 
       {Object.entries(keep).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       <div className="relative min-w-0 flex-1 basis-56">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-        <input name="q" defaultValue={q} placeholder={placeholder} aria-label="Search" className="h-11 w-full rounded-xl border border-transparent bg-canvas pl-10 pr-3 text-sm placeholder:text-muted/80 focus:border-brand-300 focus:bg-white" />
+        <input key={`q-${q}`} name="q" defaultValue={q} placeholder={placeholder} aria-label="Search" className="h-11 w-full rounded-xl border border-transparent bg-canvas pl-10 pr-3 text-sm placeholder:text-muted/80 focus:border-brand-300 focus:bg-white" />
       </div>
       {filters.map((filter) => (
-        <select key={filter.name} name={filter.name} defaultValue={filter.value} aria-label={filter.label} className="h-11 rounded-xl border border-line bg-white px-3 text-sm">
+        <select key={`${filter.name}-${filter.value}`} name={filter.name} defaultValue={filter.value} aria-label={filter.label} className="h-11 rounded-xl border border-line bg-white px-3 text-sm">
           <option value="">{filter.label}</option>
           {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       ))}
       {range && (
         <>
-          <input type="date" name="from" defaultValue={range.from} aria-label="From date" className="h-11 rounded-xl border border-line bg-white px-3 text-sm" />
-          <input type="date" name="to" defaultValue={range.to} aria-label="To date" className="h-11 rounded-xl border border-line bg-white px-3 text-sm" />
+          <input key={`from-${range.from}`} type="date" name="from" defaultValue={range.from} aria-label="From date" className="h-11 rounded-xl border border-line bg-white px-3 text-sm" />
+          <input key={`to-${range.to}`} type="date" name="to" defaultValue={range.to} aria-label="To date" className="h-11 rounded-xl border border-line bg-white px-3 text-sm" />
         </>
       )}
     </AutoForm>
