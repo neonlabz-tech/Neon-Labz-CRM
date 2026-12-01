@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { connectDb } from "@/lib/db";
+import { addDays, todayISO } from "@/lib/dates";
 import { nextSeq, taskCode } from "@/lib/counters";
 import { done, fail, invalid } from "@/lib/form";
 import { notifyRole, notifyUsers } from "@/lib/notify";
@@ -39,7 +40,14 @@ export async function saveTaskAction(_: ActionState, formData: FormData): Promis
   const outside = (d: string) => Boolean(d) && ((milestone.startDate && d < milestone.startDate) || (milestone.dueDate && d > milestone.dueDate));
   const range = `${milestone.startDate || "…"} → ${milestone.dueDate || "…"}`;
   if (data.startDate && data.startDate !== existing?.startDate && outside(data.startDate)) return fail(`Start date must be within the milestone dates (${range}).`);
-  if (data.dueDate && data.dueDate !== existing?.dueDate && outside(data.dueDate)) return fail(`Due date must be within the milestone dates (${range}).`);
+  // Only the Super Admin can move a task past its milestone; the milestone due date then moves to the same day.
+  const extendMilestone = user.role === "superadmin" && Boolean(data.dueDate) && data.dueDate !== existing?.dueDate && Boolean(milestone.dueDate) && data.dueDate > milestone.dueDate;
+  if (data.dueDate && data.dueDate !== existing?.dueDate && !extendMilestone && outside(data.dueDate)) return fail(`Due date must be within the milestone dates (${range}).`);
+
+  // Only the Super Admin can change a due date once it is less than 2 days away, or has passed.
+  if (existing?.dueDate && data.dueDate !== existing.dueDate && user.role !== "superadmin" && todayISO() > addDays(existing.dueDate, -2)) {
+    return fail("The due date can only be changed up to 2 days before it. Ask the Super Admin to change it.");
+  }
 
   const lane = milestone.department;
   let assigneeCode = data.assigneeCode;
@@ -70,6 +78,10 @@ export async function saveTaskAction(_: ActionState, formData: FormData): Promis
   } else {
     saved = await Task.create({ ...fields, code: taskCode(await nextSeq("task")), createdBy: user.username });
   }
+  if (extendMilestone) {
+    milestone.dueDate = data.dueDate;
+    await milestone.save();
+  }
   await recomputeMilestone(milestone._id);
 
   if (user.role !== "employee" && assigneeCode && assigneeCode !== existing?.assigneeCode) {
@@ -90,7 +102,7 @@ export async function saveTaskAction(_: ActionState, formData: FormData): Promis
   if (user.role === "employee" && lane === "marketing") await notifyRole("marketing", `${user.username} updated work on ${project.name}.`, `/projects/${code}`);
 
   refresh(code);
-  return done(existing ? "Task saved." : "Task added.");
+  return done(extendMilestone ? `Task saved. The milestone due date moved to ${data.dueDate} too.${project.dueDate && data.dueDate > project.dueDate ? ` The project due date (${project.dueDate}) is earlier; change it separately.` : ""}` : existing ? "Task saved." : "Task added.");
 }
 
 export async function moveTaskAction(code: string, taskId: string, status: TaskStatus): Promise<ActionState> {

@@ -14,7 +14,7 @@ export const tableStyles = {
   text: "max-w-[22rem] truncate",
 };
 
-export type Column<T> = { header: string; cell: (row: T) => React.ReactNode; className?: string };
+export type Column<T> = { header: string; cell: (row: T) => React.ReactNode; className?: string; /** Centre the heading and the cells. */ center?: boolean };
 
 /** The last column pinned to the right edge. The cell takes the row colour (which must be solid) so nothing shows through while the others scroll under it. */
 const stuck = {
@@ -43,14 +43,14 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, compact = false, 
       <ScrollBox className={cn(tableStyles.shell, "hidden md:block")}>
         <table className={tableStyles.table}>
           <thead className={tableStyles.head}>
-            <tr>{columns.map((c, i) => <th key={c.header} className={cn(tableStyles.th, compact && "px-3 py-3", stickyLast && i === columns.length - 1 && stuck.th)}>{c.header}</th>)}</tr>
+            <tr>{columns.map((c, i) => <th key={c.header} className={cn(tableStyles.th, compact && "px-3 py-3", c.center && "text-center", stickyLast && i === columns.length - 1 && stuck.th)}>{c.header}</th>)}</tr>
           </thead>
           <tbody className={tableStyles.body}>
             {rows.map((row) => (
               <Row key={rowKey(row)} as="tr" href={rowHref?.(row)} className={cn(tableStyles.row, stickyLast && "hover:bg-brand-50", rowClass?.(row))}>{columns.map((c, i) => {
                 const content = c.cell(row);
                 const plain = typeof content === "string";
-                return <td key={c.header} title={plain ? content : undefined} className={cn(tableStyles.td, compact && "px-3 py-2.5", plain && tableStyles.text, c.className, stickyLast && i === columns.length - 1 && stuck.td)}>{content}</td>;
+                return <td key={c.header} title={plain ? content : undefined} className={cn(tableStyles.td, compact && "px-3 py-2.5", plain && tableStyles.text, c.center && "text-center", c.className, stickyLast && i === columns.length - 1 && stuck.td)}>{content}</td>;
               })}</Row>
             ))}
           </tbody>

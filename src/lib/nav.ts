@@ -50,6 +50,7 @@ const GROUPS: AreaGroup[] = [
           { href: "/projects", label: "Projects", action: "projects.view" },
           { href: "/sprints", label: "Sprints", action: "projects.view" },
           { href: "/milestones", label: "Milestones", action: "projects.view" },
+          { href: "/tasks", label: "Tasks", action: "projects.manage" },
           { href: "/issues", label: "Issues", action: "issues.manage" },
           { href: "/reports", label: "Reports", action: "reports.manage" },
         ],
@@ -60,6 +61,7 @@ const GROUPS: AreaGroup[] = [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "projects.view", scoped: true },
           { href: "/milestones", label: "Milestones", action: "projects.view", scoped: true },
+          { href: "/tasks", label: "Tasks", action: "projects.manage", scoped: true },
           { href: "/issues", label: "Issues", action: "issues.manage", scoped: true },
           { href: "/reports", label: "Reports", action: "reports.manage", scoped: true },
         ],
@@ -70,6 +72,7 @@ const GROUPS: AreaGroup[] = [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "projects.view", scoped: true },
           { href: "/milestones", label: "Milestones", action: "projects.view", scoped: true },
+          { href: "/tasks", label: "Tasks", action: "projects.manage", scoped: true },
           { href: "/issues", label: "Issues", action: "issues.manage", scoped: true },
           { href: "/marketing/info", label: "Client info", action: "marketing.view" },
           { href: "/marketing/plans", label: "Content plans", action: "marketing.view" },
@@ -122,6 +125,10 @@ const GROUPS: AreaGroup[] = [
           { href: "/special-clients/info", label: "Client info" },
         ],
       },
+      {
+        title: "Company milestones", icon: "work",
+        tabs: [{ href: "/company-tasks", label: "Company milestones", action: "company.view" }],
+      },
     ],
   },
   {
@@ -144,6 +151,7 @@ const GROUPS: AreaGroup[] = [
     title: "Admin",
     areas: [
       { title: "Reports", icon: "mreports", tabs: [{ href: "/company-reports", label: "Reports", action: "reports.company" }] },
+      { title: "Extension requests", icon: "approvals", roles: ["superadmin"], tabs: [{ href: "/extensions", label: "Extension requests" }] },
       { title: "Activity log", icon: "audit", tabs: [{ href: "/audit", label: "Activity log", action: "audit.view" }] },
     ],
   },

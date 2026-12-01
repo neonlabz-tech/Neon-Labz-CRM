@@ -1,6 +1,6 @@
 import { Field, SelectField, TextareaField } from "@/components/ui/field";
 import { ActionForm } from "@/components/ui/form";
-import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, DEPARTMENT_KINDS, EMPLOYMENT_STATUSES, HR_ROLES, MEMBER_TYPES } from "@/lib/hrms";
+import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, DEPARTMENT_KINDS, EMPLOYMENT_STATUSES, HR_ROLES, MEMBER_TYPES, WORK_TYPES } from "@/lib/hrms";
 import { LeaveFields } from "@/components/hrms/leave-fields";
 import { saveActivityAction, saveDepartmentAction, saveEmployeeAction, saveLeaveAction } from "@/server/hrms-actions";
 import { PasswordField } from "@/components/auth/password-field";
@@ -22,7 +22,7 @@ export function DepartmentForm({ values }: { values: { id?: string; name: string
   );
 }
 
-export type EmployeeValues = { id?: string; name: string; email: string; phone: string; join: string; role: string; customRole: string; status: string; department: string; memberType: string };
+export type EmployeeValues = { id?: string; name: string; email: string; phone: string; join: string; role: string; customRole: string; status: string; department: string; memberType: string; workType?: string };
 
 export function EmployeeForm({ values, departments }: { values: EmployeeValues; departments: Option[] }) {
   const editing = Boolean(values.id);
@@ -36,6 +36,7 @@ export function EmployeeForm({ values, departments }: { values: EmployeeValues; 
       <SelectField label="Role" required name="role" defaultValue={values.role}>{HR_ROLES.map((r) => <option key={r}>{r}</option>)}</SelectField>
       <Field label="Custom role title" name="customRole" defaultValue={values.customRole} placeholder="Only if the role is Custom Role" />
       <SelectField label="Employment status" required name="status" defaultValue={values.status}>{EMPLOYMENT_STATUSES.map((s) => <option key={s}>{s}</option>)}</SelectField>
+      <SelectField label="Work type" required name="workType" defaultValue={values.workType ?? "Full-time"}>{WORK_TYPES.map((w) => <option key={w}>{w}</option>)}</SelectField>
       {editing ? (
         <>
           <input type="hidden" name="department" value={values.department} />

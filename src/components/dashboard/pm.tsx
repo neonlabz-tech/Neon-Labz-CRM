@@ -18,19 +18,17 @@ import { Bars, ChartGrid, Hero, Kpis, PALETTE, Ring, slices, toCounts } from "./
 export async function PmDashboard({ username, sp }: { username: string; sp: SearchParams }) {
   const { year, month, prefix } = readPeriod(sp, todayISO());
   await connectDb();
-  const projectMatch = { ...(await visibleProjectFilter({ role: "pm", username })), archived: false, ...dateIn(prefix, "startDate", "dueDate") };
+  // The two lookups do not depend on each other, so they run together.
+  const [visible, hiddenCodes] = await Promise.all([visibleProjectFilter({ role: "pm", username }), historyProjectCodes()]);
+  const projectMatch = { ...visible, archived: false, ...dateIn(prefix, "startDate", "dueDate") };
   const taskTime = timeIn(prefix);
   // Issues and reports of projects in History stay out of these numbers.
-  const hidden = { projectCode: { $nin: await historyProjectCodes() } };
+  const hidden = { projectCode: { $nin: hiddenCodes } };
   const issueMatch = { createdBy: username, ...hidden, ...dateIn(prefix, "reportedAt", "dueDate") };
   const mine = { owner: username, ...hidden, ...dateIn(prefix, "date") };
-  const ids = await Project.find(projectMatch).select("_id type status softwareStatus marketingStatus").lean();
-  // The software part decides what counts as completed here.
-  const status: Record<string, number> = {};
-  for (const p of ids) status[statusFor("pm", p)] = (status[statusFor("pm", p)] ?? 0) + 1;
-  const taskMatch = { projectId: { $in: ids.map((p) => p._id) }, department: "software" as const, ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: taskTime }] } : {}) };
-  const [byPriority, byIssue, clients, byService, srs, proposals, videos] = await Promise.all([
-    Task.aggregate<{ _id: string; n: number }>(group("priority", taskMatch)),
+  // Only the task numbers need the project ids, so everything else is read in the same step as the projects.
+  const [ids, byIssue, clients, byService, srs, proposals, videos] = await Promise.all([
+    Project.find(projectMatch).select("_id type status softwareStatus marketingStatus").lean(),
     Issue.aggregate<{ _id: string; n: number }>(group("priority", issueMatch)),
     Client.countDocuments(clientWorkFilter("pm")),
     Client.aggregate<{ _id: string; n: number }>(group("service", clientWorkFilter("pm"))),
@@ -38,6 +36,11 @@ export async function PmDashboard({ username, sp }: { username: string; sp: Sear
     Proposal.countDocuments(mine),
     DemoVideo.countDocuments(mine),
   ]);
+  // The software part decides what counts as completed here.
+  const status: Record<string, number> = {};
+  for (const p of ids) status[statusFor("pm", p)] = (status[statusFor("pm", p)] ?? 0) + 1;
+  const taskMatch = { projectId: { $in: ids.map((p) => p._id) }, department: "software" as const, ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: taskTime }] } : {}) };
+  const byPriority = await Task.aggregate<{ _id: string; n: number }>(group("priority", taskMatch));
   const tasks = byPriority.reduce((sum, row) => sum + row.n, 0);
   const issues = byIssue.reduce((sum, row) => sum + row.n, 0);
   const projects = Object.values(status).reduce((a, b) => a + b, 0);

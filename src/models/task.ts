@@ -1,6 +1,9 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
 import { DEPARTMENTS, PRIORITY, TASK_STATUS } from "@/lib/projects";
 
+// In development the model can outlive a change to its fields; drop the old one so the new fields are saved.
+if (mongoose.models.Task && !mongoose.models.Task.schema.path("estimatedHours")) mongoose.deleteModel("Task");
+
 const schema = new mongoose.Schema(
   {
     code: { type: String, required: true, unique: true },
@@ -14,6 +17,8 @@ const schema = new mongoose.Schema(
     startDate: { type: String, default: "" },
     dueDate: { type: String, default: "" },
     description: { type: String, default: "" },
+    /** How many hours the task should take. */
+    estimatedHours: { type: Number, default: 0 },
     status: { type: String, enum: Object.keys(TASK_STATUS), default: "not-started", index: true },
     completedAt: { type: Date, default: null },
     doneAt: { type: Date, default: null },

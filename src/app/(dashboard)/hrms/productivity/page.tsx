@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { CalendarOff, CheckCircle2, Gauge, UserCheck } from "lucide-react";
 import { EmptyState, Stat } from "@/components/ui/card";
+import { ScoreStartForm } from "@/components/hrms/score-start-form";
 import { RankTable, type RankItem, type RankRow } from "@/components/hrms/rank-table";
 import { ScoreChart, type ChartTeam } from "@/components/hrms/score-chart";
 import { addDays, ISO_DATE, todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { param, type SearchParams } from "@/lib/pagination";
 import { activeEmployees, marketingUsernames } from "@/lib/project-access";
-import { NON_APPROVED, scoreFor } from "@/lib/productivity";
+import { applyCompanyWork, NON_APPROVED, overdueDaysOf, scoreFor } from "@/lib/productivity";
 import { TASK_STATUS } from "@/lib/projects";
 import { companyGoals } from "@/lib/sales-targets";
+import { companyWork } from "@/lib/company-bonus";
+import { scoreStartDate, scoreStartTime } from "@/lib/score-start";
 import { cn } from "@/lib/utils";
 import { Client } from "@/models/client";
 import { Employee, Leave } from "@/models/hrms";
@@ -24,7 +27,7 @@ const RANGES = [["week", "Last 7 days", 7], ["month", "Last 30 days", 30], ["yea
 const OPEN = ["not-started", "in-progress"];
 const tone = (status: string): RankItem["tone"] => (status === "done" ? "success" : status === "completed" || status === "waiting" ? "info" : status === "in-progress" ? "warning" : "brand");
 
-type Row = { username: string; name: string; team: ChartTeam; assigned: number; overdue: number; completed: number; converted: number; leave: number; nonApproved: number };
+type Row = { username: string; name: string; team: ChartTeam; assigned: number; overdue: number; overdueDays: number; completed: number; converted: number; leave: number; nonApproved: number; bonus: number };
 
 export default async function HrmsProductivityPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
@@ -47,10 +50,13 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
     const days = RANGES.find(([id]) => id === range)?.[2] ?? 7;
     from = addDays(today, -(days - 1));
   }
-  const start = new Date(`${from}T00:00:00+05:30`);
+  // Nothing before the score start date counts, so the period begins on that day.
+  const [first, firstTime] = await Promise.all([scoreStartDate(), scoreStartTime()]);
+  if (first && from < first) from = first;
+  const start = new Date(`${from}T${from === first ? firstTime : "00:00"}:00+05:30`);
   const end = new Date(`${to}T23:59:59.999+05:30`);
   const inRange = (d: Date | null | undefined) => Boolean(d) && (d as Date) >= start && (d as Date) <= end;
-  const span = Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86400000) + 1;
+  const span = Math.max(1, Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86400000) + 1);
 
   await connectDb();
   const [staff, marketing, salesUsers, goals] = await Promise.all([
@@ -72,6 +78,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
       { createdAt: { $gte: start, $lte: end } },
       { completedAt: { $gte: start, $lte: end } },
       { doneAt: { $gte: start, $lte: end } },
+      { status: { $in: OPEN }, dueDate: { $ne: "", $lt: today, ...(first ? { $gte: first } : {}) } },
     ],
   }).select("code title projectId assigneeCode status dueDate createdAt completedAt doneAt").sort({ dueDate: 1 }).lean() : [];
   const projects = await Project.find({ _id: { $in: [...new Set(tasks.map((t) => String(t.projectId)))] } }).select("name code").lean();
@@ -83,7 +90,8 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
   const usernameOf = new Map(profiles.map((e) => [String(e._id), e.username]));
   const leaves = profiles.length ? await Leave.find({ employee: { $in: profiles.map((e) => e._id) }, date: { $gte: from, $lte: to } }).select("employee type").lean() : [];
 
-  const rows = new Map<string, Row>(people.map((p) => [p.username, { username: p.username, name: p.name, team: p.team, assigned: 0, overdue: 0, completed: 0, converted: 0, leave: 0, nonApproved: 0 }]));
+  const work = await companyWork(start, end, today);
+  const rows = new Map<string, Row>(people.map((p) => [p.username, { username: p.username, name: p.name, team: p.team, assigned: 0, overdue: 0, overdueDays: 0, completed: 0, converted: 0, leave: 0, nonApproved: 0, bonus: 0 }]));
   const lists = new Map<string, RankItem[]>();
   for (const t of tasks) {
     const row = rows.get(t.assigneeCode);
@@ -91,19 +99,21 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
     const finishedAt = t.completedAt ?? t.doneAt;
     const finished = t.status === "completed" || t.status === "waiting" || t.status === "done";
     const open = OPEN.includes(t.status);
-    const late = open && Boolean(t.dueDate) && t.dueDate < today;
+    const counts = !first || t.dueDate >= first;
+    const late = counts && open && Boolean(t.dueDate) && t.dueDate < today;
     const assignedNow = inRange((t as { createdAt?: Date }).createdAt);
     const doneNow = finished && inRange(finishedAt);
-    // Only the period's own work counts: tasks given in it or finished in it. Their status shown is today's.
-    if (!(assignedNow || doneNow)) continue;
+    // Tasks given in the period or finished in it are counted as assigned or finished; a task still overdue is counted whenever it was given. Their status shown is today's.
     if (assignedNow) row.assigned += 1;
     if (doneNow) row.completed += 1;
     if (late) row.overdue += 1;
+    if (counts) row.overdueDays += overdueDaysOf(t, from, to, today);
     const project = projectOf.get(String(t.projectId));
     const list = lists.get(t.assigneeCode) ?? [];
     list.push({ code: t.code, title: t.title, project: project?.name ?? "", projectCode: project?.code ?? "", status: t.status, statusLabel: TASK_STATUS[t.status as keyof typeof TASK_STATUS] ?? t.status, tone: tone(t.status), dueDate: t.dueDate, late });
     lists.set(t.assigneeCode, list);
   }
+  applyCompanyWork(rows, work, from, to, today, first);
   for (const c of converted) {
     const row = rows.get(c.salesOwner);
     if (!row) continue;
@@ -144,6 +154,10 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
 
   return (
     <>
+      <div className="mb-4 rounded-xl border border-line bg-white px-4 py-3">
+        <ScoreStartForm value={first} time={firstTime} />
+        <p className="mt-2 text-xs text-muted">{first ? `Scores count from ${first} ${firstTime}. Work given or finished before that time, tasks due before that day, and leave before that day, are left out. Nothing is deleted; clear the date to count everything again.` : "No start date set, so all past work counts. Pick a day to start the scores fresh from it."}</p>
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1 rounded-xl bg-brand-50 p-1">
           {RANGES.map(([id, text]) => (
@@ -181,7 +195,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
         <>
           <ScoreChart averages={averages} people={ranked.map((r) => ({ name: r.name, team: r.team, score: r.score as number }))} />
           <RankTable rows={table} />
-          <p className="mt-3 text-xs text-muted">Score is out of 100. Software and Marketing: 80% of the period&apos;s assigned tasks finished plus 20% not overdue. Sales: clients converted ÷ the Monthly conversions target for the period (monthly target × days ÷ 30), up to 100. Each day of non-approved leave takes 2 points off. Ties go to more finished or converted, then fewer leave days. Anyone with no task assigned in the period (Sales: no target set) is not ranked.</p>
+          <p className="mt-3 text-xs text-muted">Score is out of 100. Software and Marketing: the share of the period&apos;s assigned tasks finished, minus 1 point for each day a task is overdue (3 days overdue costs 3 points, and it stops once the task is finished). Sales: clients converted ÷ the Monthly conversions target for the period (monthly target × days ÷ 30), up to 100. Each company task marked Done adds 1 point (the score never goes above 100), and a company task past its due date costs overdue days like any other task. Each day of non-approved leave takes 2 points off. Ties go to more finished or converted, then fewer leave days. Anyone with no task assigned in the period (Sales: no target set) is not ranked.</p>
         </>
       )}
     </>

@@ -12,10 +12,10 @@ export function HrmsHeader() {
   }
   return (
     <>
-      <PageHeader title="HRMS" subtitle="Employees, departments, leave and activities." />
+      <PageHeader title="HRMS" subtitle="Employees, departments, leave, attendance and activities." />
       <SubNav tabs={[
         { href: "/hrms", label: "Employees" }, { href: "/hrms/departments", label: "Departments" },
-        { href: "/hrms/leaves", label: "Leave" }, { href: "/hrms/late", label: "Late" }, { href: "/hrms/activities", label: "Activities" },
+        { href: "/hrms/leaves", label: "Leave" }, { href: "/hrms/late", label: "Attendance" }, { href: "/hrms/activities", label: "Activities" },
       ]} />
     </>
   );

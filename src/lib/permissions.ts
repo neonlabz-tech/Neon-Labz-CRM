@@ -57,6 +57,10 @@ export const ACTIONS = {
   "issues.manage": ["superadmin", "pm", "marketing"],
   "reports.manage": ["superadmin", "pm"],
   "tasks.work": ["employee", "pm", "marketing"],
+  /** Company tasks belong to nobody until someone takes them. */
+  "company.view": ["superadmin", "pm", "marketing", "sales", "employee"],
+  "company.take": ["pm", "marketing", "sales", "employee"],
+  "company.manage": ["superadmin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof ACTIONS;

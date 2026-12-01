@@ -9,9 +9,14 @@ export type ScoreDetail = {
   of: number;
   team: "software" | "marketing" | "sales";
   left: number;
+  /** Days of tasks being overdue in the period, and the points each one costs. */
+  overdueDays: number;
+  overduePenalty: number;
   converted: number;
   leave: number;
   nonApproved: number;
+  /** Company tasks marked Done in the period: 1 extra point each. */
+  bonus: number;
   /** The score of 3rd place, so everyone else can see what top 3 takes. */
   thirdScore: number | null;
   days: number;
@@ -84,8 +89,12 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
             {d.team === "sales" ? (
               <Line label="Clients converted" value={d.converted} />
             ) : (
-              <Line label="Tasks left" value={d.left} />
+              <>
+                <Line label="Tasks left" value={d.left} />
+                <Line label={`Overdue days (−${d.overduePenalty} each)`} value={d.overdueDays} bad={d.overdueDays > 0} />
+              </>
             )}
+            <Line label="Company tasks done (+1 each)" value={d.bonus > 0 ? `+${d.bonus}` : 0} />
             <Line label="Leave days" value={d.leave} />
             <Line label={`Non-approved leave (−${d.penalty} each)`} value={d.nonApproved} bad={d.nonApproved > 0} />
           </dl>

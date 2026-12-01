@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PeriodFilter } from "@/components/finance/period-filter";
 import { PdfLink } from "@/components/ui/pdf-link";
 import { connectDb } from "@/lib/db";
@@ -41,6 +42,12 @@ export async function SalesDashboard({ username, sp }: { username: string; sp: S
     Lead.aggregate<Row>([{ $match: mine }, { $unwind: "$calls" }, { $match: { "calls.date": today } }, { $group: { _id: { $cond: [{ $eq: ["$calls.outcome", "Answered"] }, "answered", "$calls.status"] }, n: { $sum: 1 } } }]),
     Lead.countDocuments({ ...mine, next: { $gt: "", $lte: today }, status: { $nin: ["Converted", "Lost"] } }),
   ]);
+  // Shown only while the dashboard is on the current month, and only while there is something to follow up.
+  const current = year === today.slice(0, 4) && month === today.slice(5, 7);
+  const open = { $nin: ["Converted", "Lost"] as const };
+  const [fuToday, fuOverdue] = current
+    ? await Promise.all([Lead.countDocuments({ ...mine, next: today, status: open }), Lead.countDocuments({ ...mine, next: { $gt: "", $lt: today }, status: open })])
+    : [0, 0];
   const stage = toCounts(stages);
   const leads = Object.values(stage).reduce((a, b) => a + b, 0);
   const quoteTotal = (quotes[0] as unknown as { total?: number } | undefined)?.total ?? 0;
@@ -58,6 +65,12 @@ export async function SalesDashboard({ username, sp }: { username: string; sp: S
   return (
     <>
       <PeriodFilter year={year} month={month} basePath="/dashboard" />
+      {fuToday + fuOverdue > 0 && (
+        <Link prefetch={false} href={fuToday ? "/leads?fu=today" : "/leads?fu=overdue"} className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-5 py-3 text-sm font-semibold text-brand-800 hover:bg-brand-100">
+          <span>Follow-ups today: {fuToday}{fuOverdue ? ` · Overdue: ${fuOverdue}` : ""}</span>
+          <span className="text-brand-600">Show the list →</span>
+        </Link>
+      )}
       <SalesProgress collected={done} target={target} note={periodNote(year, month, MONTHS)} />
       <CommissionTrack rate={goals.rate} collected={done} target={target} paid={payout.paid} />
       <GoalCards monthPercent={target ? Math.min(100, Math.round((100 * done) / target)) : 0} hasTarget={target > 0} leads={newToday} leadGoal={goals.leads} calls={logged.answered ?? 0} callGoal={goals.calls} />

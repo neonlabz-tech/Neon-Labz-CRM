@@ -11,4 +11,6 @@ export const LEAVE_TYPES = ["Medical Leave", "Casual Leave", "Annual Leave", "Sh
 export const HR_ROLES = ["Intern", "Trainee", "Junior", "Associate", "Senior", "Manager", "Custom Role"] as const;
 export const ACTIVITY_CATEGORIES = ["Sports Event", "Team Meeting", "Office Celebration", "Company Function"] as const;
 export const EMPLOYMENT_STATUSES = ["Active", "Resigned", "Terminated"] as const;
+/** How the person works. Freelance and part-time people use the same screens as everyone else; only the Super Admin sees this. */
+export const WORK_TYPES = ["Full-time", "Part-time", "Freelance"] as const;
 export const ACTIVITY_STATUSES = ["Scheduled", "Completed"] as const;

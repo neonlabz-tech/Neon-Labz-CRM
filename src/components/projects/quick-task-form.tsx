@@ -37,7 +37,10 @@ export function QuickTaskForm({ projectCode, milestones, employees }: Props) {
       <SelectField label="Status" name="status" defaultValue="not-started">
         {Object.entries(TASK_STATUS).filter(([key]) => taskStatusKeys(chosen?.department ?? "software").includes(key as keyof typeof TASK_STATUS)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </SelectField>
-      <span />
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Estimated hours" name="estimatedHours" type="number" step="1" min="0" max="200" required placeholder="e.g. 2" />
+        <Field label="Minutes" name="estimatedMinutes" type="number" step="5" min="0" max="59" defaultValue="0" placeholder="e.g. 30" />
+      </div>
       <Field label="Start" name="startDate" type="date" min={chosen?.startDate || undefined} max={chosen?.dueDate || undefined} />
       <Field label="Due" name="dueDate" type="date" min={chosen?.startDate || undefined} max={chosen?.dueDate || undefined} />
       <div className="sm:col-span-2"><RichText label="Details" name="description" placeholder="Add the task breakdown, links or notes." /></div>

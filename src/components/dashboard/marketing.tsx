@@ -17,9 +17,9 @@ import { Bars, ChartGrid, Hero, Kpis, Ring, slices } from "./widgets";
 export async function MarketingDashboard({ username, sp }: { username: string; sp: SearchParams }) {
   const { year, month, prefix } = readPeriod(sp, todayISO());
   await connectDb();
-  const projectMatch = { ...(await visibleProjectFilter({ role: "marketing", username })), archived: false, ...dateIn(prefix, "startDate", "dueDate") };
-  // Projects in History (and clients whose projects are all in History) stay out of these numbers.
-  const [hiddenClients, hiddenProjects] = await Promise.all([historyClientCodes(), historyProjectCodes()]);
+  // Projects in History (and clients whose projects are all in History) stay out of these numbers. These three do not depend on each other, so they run together.
+  const [visible, hiddenClients, hiddenProjects] = await Promise.all([visibleProjectFilter({ role: "marketing", username }), historyClientCodes(), historyProjectCodes()]);
+  const projectMatch = { ...visible, archived: false, ...dateIn(prefix, "startDate", "dueDate") };
   const range = { ...dateIn(prefix, "startDate", "endDate"), clientCode: { $nin: hiddenClients } };
   const [ids, docs, plans, reports, issues] = await Promise.all([
     Project.find(projectMatch).select("_id type status softwareStatus marketingStatus").lean(),

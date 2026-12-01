@@ -56,6 +56,11 @@ export const taskSchema = z
     startDate: day,
     dueDate: day,
     description: z.string().trim().max(12000).default(""),
+    estimatedHours: z.coerce.number("Enter the hours (0 if it takes only minutes).").min(0, "Hours cannot be negative.").max(200, "That is too many hours."),
+    estimatedMinutes: z.coerce.number("Enter the minutes.").int("Minutes must be a whole number.").min(0, "Minutes are 0 to 59.").max(59, "Minutes are 0 to 59.").default(0),
     status: z.enum(["not-started", "in-progress", "completed", "waiting", "done"]).default("not-started"),
   })
-  .refine(ordered, { path: ["dueDate"], message: "Due date cannot be before the start date." });
+  .refine(ordered, { path: ["dueDate"], message: "Due date cannot be before the start date." })
+  .refine((v) => v.estimatedHours * 60 + v.estimatedMinutes >= 5, { path: ["estimatedHours"], message: "Enter the estimated time (at least 5 minutes)." })
+  // The time is kept as hours: 1 h 30 min is 1.5.
+  .transform(({ estimatedMinutes, ...v }) => ({ ...v, estimatedHours: Math.round((v.estimatedHours + estimatedMinutes / 60) * 1000) / 1000 }));

@@ -8,7 +8,7 @@ import { tableStyles } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
 
 export type RankItem = { code: string; title: string; project: string; projectCode: string; status: string; statusLabel: string; tone: "success" | "info" | "warning" | "brand"; dueDate: string; late: boolean };
-export type RankRow = { rank: number | null; score: number | null; username: string; name: string; team: "software" | "marketing" | "sales"; assigned: number; overdue: number; completed: number; converted: number; leave: number; nonApproved: number; items: RankItem[] };
+export type RankRow = { rank: number | null; score: number | null; username: string; name: string; team: "software" | "marketing" | "sales"; assigned: number; overdue: number; overdueDays: number; completed: number; converted: number; leave: number; nonApproved: number; items: RankItem[] };
 
 const TEAM_LABEL = { software: "Software", marketing: "Marketing", sales: "Sales" } as const;
 const TEAM_TONE = { software: "brand", marketing: "warning", sales: "success" } as const;
@@ -73,7 +73,7 @@ export function RankTable({ rows }: { rows: RankRow[] }) {
                 </td>
                 <td className={cn(TD, "text-center")}><Badge tone={TEAM_TONE[r.team]}>{TEAM_LABEL[r.team]}</Badge></td>
                 <td className={cn(TD, "text-center")}>{sales ? "–" : r.assigned}</td>
-                <td className={cn(TD, "text-center")}>{sales ? "–" : r.overdue ? <Badge tone="danger">{r.overdue}</Badge> : 0}</td>
+                <td className={cn(TD, "text-center")}>{sales ? "–" : r.overdue ? <><Badge tone="danger">{r.overdue}</Badge>{r.overdueDays > 0 && <span className="ml-1 text-xs text-muted" title="Days overdue in this period">−{r.overdueDays}</span>}</> : r.overdueDays > 0 ? <span className="text-xs text-muted" title="Days overdue in this period">−{r.overdueDays}</span> : 0}</td>
                 <td className={cn(TD, "text-center font-bold")}>{sales ? "–" : r.completed}</td>
                 <td className={cn(TD, "text-center font-bold")}>{sales ? r.converted : "–"}</td>
                 <td className={cn(TD, "text-center")}>{r.leave}</td>

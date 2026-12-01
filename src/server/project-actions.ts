@@ -7,7 +7,7 @@ import { requireAction } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { connectDb } from "@/lib/db";
 import { nextSeq, projectCode } from "@/lib/counters";
-import { dateIsAllowed } from "@/lib/dates";
+import { addDays, dateIsAllowed, todayISO } from "@/lib/dates";
 import { done, fail, invalid } from "@/lib/form";
 import { workTypeOfClient } from "@/lib/work-type";
 import { notifyRole, notifyUsers, notifyWork } from "@/lib/notify";
@@ -157,6 +157,10 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
   const projectRange = `${project.startDate || "…"} → ${project.dueDate || "…"}`;
   if (data.startDate && data.startDate !== existing?.startDate && outside(data.startDate)) return fail(`Start date must be within the project dates (${projectRange}).`);
   if (data.dueDate !== existing?.dueDate && outside(data.dueDate)) return fail(`Due date must be within the project dates (${projectRange}).`);
+  // Less than 2 days before the due date (or after it), only the Super Admin can change the milestone dates.
+  if (existing?.dueDate && (data.dueDate !== existing.dueDate || (data.startDate ?? "") !== (existing.startDate ?? "")) && user.role !== "superadmin" && todayISO() > addDays(existing.dueDate, -2)) {
+    return fail("The milestone dates can only be changed up to 2 days before the due date. Ask the Super Admin to change them.");
+  }
   const guestClient = Boolean(await Client.exists({ code: project.clientCode, guest: true }));
   for (const department of departments) {
     if (!teamOf(department).length) {

@@ -36,6 +36,12 @@ export function dayResult(leave: LeaveSlot, startedAt: Date, endedAt: Date | nul
   return { excused: "", late: Math.max(0, clockMinutes(startedAt) - start), early: endedAt ? Math.max(0, end - clockMinutes(endedAt)) : 0 };
 }
 
+/** Saturday and Sunday are company leave. Anyone who works then is listed as weekend work, and never counted late or early. */
+export function isWeekend(iso: string): boolean {
+  const day = new Date(`${iso}T12:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
 /** Late means past the grace time. */
 export const isLate = (minutes: number): boolean => minutes > GRACE_MINUTES;
 
