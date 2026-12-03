@@ -38,7 +38,7 @@ export default async function DepartmentsPage({ searchParams }: { searchParams: 
           rowKey={(r) => String(r._id)}
           columns={[
             { header: "Department", cell: (r) => r.name },
-            { header: "Admin signs in as", cell: (r) => { const k = DEPARTMENT_KINDS.find((x) => x.role === r.role); return k ? `${k.label} (${k.prefix})` : r.role; } },
+            { header: "Admin signs in as", cell: (r) => { const k = DEPARTMENT_KINDS.find((x) => x.role === r.role); return k ? (k.prefix ? `${k.label} (${k.prefix})` : k.label) : r.role; } },
             { header: "People", cell: (r) => people.get(String(r._id)) ?? 0 },
             { header: "Actions", cell: (r) => <RowActions id={String(r._id)} editHref={`?edit=${r._id}`} remove={{ action: deleteDepartmentAction, title: "Delete this department?", text: "Departments that still have people cannot be deleted." }} /> },
           ]}

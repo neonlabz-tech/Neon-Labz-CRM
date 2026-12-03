@@ -21,7 +21,27 @@ export const LEAVE_PENALTY = 2;
 export const NON_APPROVED = "Non-approved Leave";
 const OPEN = ["not-started", "in-progress"];
 
-/** `bonus`: company tasks finished, 1 extra point each. */
+/** Points each company task marked Done adds to the score. */
+export const COMPANY_TASK_POINTS = 2;
+
+/** Tasks (or conversions) a person must finish in the period to be eligible for 1st, 2nd or 3rd place. It is the same 25 for every period. */
+export const PODIUM_MIN_DONE = 25;
+export const podiumMin = (_span?: number) => PODIUM_MIN_DONE;
+/** Finished project tasks, converted clients and finished company tasks. */
+export const doneCount = (r: { completed: number; converted: number; bonus?: number }) => r.completed + r.converted + Math.round((r.bonus ?? 0) / COMPANY_TASK_POINTS);
+
+/**
+ * Numbers the places for people already sorted best first. Only people who finished enough work can take 1st, 2nd or 3rd
+ * (the best three of them, in order); everyone else, including other eligible people, follows from 4th in the same order.
+ */
+export function placeRanks<T extends { completed: number; converted: number; bonus?: number }>(sorted: T[], span: number): (T & { rank: number })[] {
+  const min = podiumMin(span);
+  const podium = sorted.filter((r) => doneCount(r) >= min).slice(0, 3);
+  const rest = sorted.filter((r) => !podium.includes(r));
+  return [...podium.map((r, i) => ({ ...r, rank: i + 1 })), ...rest.map((r, i) => ({ ...r, rank: i + 4 }))];
+}
+
+/** `bonus`: the points from company tasks finished (COMPANY_TASK_POINTS each). */
 export type ScoreInput = { team: Team; assigned: number; overdueDays: number; completed: number; converted: number; nonApproved: number; bonus?: number };
 
 
@@ -59,20 +79,20 @@ export function scoreFor(r: ScoreInput, periodGoal: number): number | null {
     const finished = r.assigned >= 1 ? Math.min(100, (r.completed / r.assigned) * 100) : 0;
     score = finished - OVERDUE_PENALTY * r.overdueDays;
   }
-  // Company tasks someone took and finished are extra: 1 point each, even for a person with no other work to measure.
+  // Company tasks someone took and finished are extra: COMPANY_TASK_POINTS each, even for a person with no other work to measure.
   if ((r.bonus ?? 0) > 0) score = (score ?? 0) + (r.bonus ?? 0);
   // Never above 100, even with the company task points.
   return score === null ? null : Math.min(100, Math.max(0, Math.round(score - LEAVE_PENALTY * r.nonApproved)));
 }
 
-/** Company tasks count like project tasks for days overdue, and each one marked Done earns 1 extra point. */
+/** Company tasks count like project tasks for days overdue, and each one marked Done earns COMPANY_TASK_POINTS extra points. */
 export function applyCompanyWork(rows: Map<string, { overdueDays: number; bonus?: number }>, work: CompanyWork[], from: string, to: string, today: string, scoreFrom: string) {
   const start = new Date(`${from}T00:00:00+05:30`);
   const end = new Date(`${to}T23:59:59.999+05:30`);
   for (const w of work) {
     const row = rows.get(w.assignee);
     if (!row) continue;
-    if (w.status === "done" && w.doneAt && w.doneAt >= start && w.doneAt <= end) row.bonus = (row.bonus ?? 0) + 1;
+    if (w.status === "done" && w.doneAt && w.doneAt >= start && w.doneAt <= end) row.bonus = (row.bonus ?? 0) + COMPANY_TASK_POINTS;
     if (!scoreFrom || w.dueDate >= scoreFrom) row.overdueDays += overdueDaysOf(w, from, to, today);
   }
 }
@@ -125,6 +145,8 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   const end = new Date(`${to}T23:59:59.999+05:30`);
   const inRange = (d: Date | null | undefined) => Boolean(d) && (d as Date) >= start && (d as Date) <= end;
   const span = Math.max(1, Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86400000) + 1);
+  // The window that was asked for, before the score start date shortened it: this is what the 25 finished tasks are measured against.
+  const asked = Math.max(1, Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${fromDay}T12:00:00Z`).getTime()) / 86400000) + 1);
 
   await connectDb();
   const [staff, marketing, salesUsers, goals] = await Promise.all([
@@ -188,7 +210,7 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   const periodGoal = (goals.monthlyConversions * span) / 30;
   const scored = [...rows.values()].map((r) => ({ ...r, score: scoreFor(r, periodGoal) }));
   const reach = await reachTimes(scored.filter((r) => r.score === 100).map((r) => r.username), recordReach);
-  const ranked = scored.filter((r) => r.score !== null).sort(orderBy(reach)).map((r, i) => ({ ...r, rank: i + 1 as number | null }));
+  const ranked = placeRanks(scored.filter((r) => r.score !== null).sort(orderBy(reach)), asked).map((r) => ({ ...r, rank: r.rank as number | null }));
   const unranked = scored.filter((r) => r.score === null).sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ ...r, rank: null as number | null }));
   return [...ranked, ...unranked];
 }
@@ -203,10 +225,10 @@ const standingsFrom = unstable_cache(
   async (startDate: string, startTime: string) => {
     const today = todayISO();
     const rows = await loadStandings(addDays(today, -(STANDINGS_DAYS - 1)), today, startDate, true, startTime);
-    return rows.filter((r) => r.score !== null).map((r) => ({ username: r.username, score: r.score as number, rank: r.rank as number, team: r.team, assigned: r.assigned, completed: r.completed, overdue: r.overdue, overdueDays: r.overdueDays, converted: r.converted, leave: r.leave, nonApproved: r.nonApproved, left: r.left, bonus: r.bonus ?? 0 }));
+    return rows.filter((r) => r.score !== null).map((r) => ({ username: r.username, score: r.score as number, rank: r.rank as number, team: r.team, assigned: r.assigned, completed: r.completed, overdue: r.overdue, overdueDays: r.overdueDays, converted: r.converted, leave: r.leave, nonApproved: r.nonApproved, left: r.left, bonus: r.bonus ?? 0, done: doneCount(r) }));
   },
   // Change the version when what is counted changes, so a saved result of the old count is not reused.
-  ["company-standings-30d-v7"],
+  ["company-standings-30d-v9"],
   { revalidate: 15 * 60 }
 );
 

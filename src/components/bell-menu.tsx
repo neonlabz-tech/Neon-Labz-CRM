@@ -42,8 +42,9 @@ export function BellMenu({ unread, items }: { unread: number; items: Item[] }) {
 
   return (
     <div ref={box} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="brand-gradient relative rounded-full p-2.5 text-white shadow-sm transition-opacity hover:opacity-90" aria-label={`Notifications, ${shown} unread`} aria-expanded={open}>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="brand-gradient relative rounded-full p-2.5 text-white transition-opacity hover:opacity-90" aria-label={`Notifications, ${shown} unread`} aria-expanded={open}>
         <Bell className="h-5 w-5" />
+        {shown > 0 && <span className="absolute -right-1 -top-1 h-5 w-5 animate-ping rounded-full bg-danger/60" aria-hidden="true" />}
         {shown > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white ring-2 ring-white">{shown > 99 ? "99+" : shown}</span>}
       </button>
       {open && (

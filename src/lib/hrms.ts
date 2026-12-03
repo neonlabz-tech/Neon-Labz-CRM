@@ -6,6 +6,8 @@ export const DEPARTMENT_KINDS = [
   { role: "pm", label: "Project manager", prefix: "PM" },
   { role: "marketing", label: "Marketing admin", prefix: "MD" },
   { role: "sales", label: "Sales admin", prefix: "SD" },
+  /** A team with no admin sign-in: everyone in it is a normal employee, and only the Super Admin manages their work. */
+  { role: "other", label: "Other (no admin)", prefix: "" },
 ] as const;
 export const LEAVE_TYPES = ["Medical Leave", "Casual Leave", "Annual Leave", "Short Leave", "Non-approved Leave"] as const;
 export const HR_ROLES = ["Intern", "Trainee", "Junior", "Associate", "Senior", "Manager", "Custom Role"] as const;

@@ -51,6 +51,7 @@ const GROUPS: AreaGroup[] = [
           { href: "/sprints", label: "Sprints", action: "projects.view" },
           { href: "/milestones", label: "Milestones", action: "projects.view" },
           { href: "/tasks", label: "Tasks", action: "projects.manage" },
+          { href: "/team", label: "Team", action: "projects.manage" },
           { href: "/issues", label: "Issues", action: "issues.manage" },
           { href: "/reports", label: "Reports", action: "reports.manage" },
         ],
@@ -62,6 +63,7 @@ const GROUPS: AreaGroup[] = [
           { href: "/sprints", label: "Sprints", action: "projects.view", scoped: true },
           { href: "/milestones", label: "Milestones", action: "projects.view", scoped: true },
           { href: "/tasks", label: "Tasks", action: "projects.manage", scoped: true },
+          { href: "/team", label: "Team", action: "projects.manage", scoped: true },
           { href: "/issues", label: "Issues", action: "issues.manage", scoped: true },
           { href: "/reports", label: "Reports", action: "reports.manage", scoped: true },
         ],
@@ -73,6 +75,7 @@ const GROUPS: AreaGroup[] = [
           { href: "/sprints", label: "Sprints", action: "projects.view", scoped: true },
           { href: "/milestones", label: "Milestones", action: "projects.view", scoped: true },
           { href: "/tasks", label: "Tasks", action: "projects.manage", scoped: true },
+          { href: "/team", label: "Team", action: "projects.manage", scoped: true },
           { href: "/issues", label: "Issues", action: "issues.manage", scoped: true },
           { href: "/marketing/info", label: "Client info", action: "marketing.view" },
           { href: "/marketing/plans", label: "Content plans", action: "marketing.view" },
@@ -110,7 +113,8 @@ const GROUPS: AreaGroup[] = [
       {
         title: "My work", icon: "work",
         tabs: [
-          { href: "/my-work", label: "Tasks", action: "tasks.work" },
+          { href: "/my-projects", label: "My projects", action: "tasks.work" },
+          { href: "/my-work", label: "My tasks", action: "tasks.work" },
           { href: "/productivity", label: "Productivity", action: "tasks.work" },
           { href: "/activity", label: "My activity", action: "tasks.work" },
         ],

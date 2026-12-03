@@ -11,7 +11,7 @@ import { addDays, dateIsAllowed, todayISO } from "@/lib/dates";
 import { done, fail, invalid } from "@/lib/form";
 import { workTypeOfClient } from "@/lib/work-type";
 import { notifyRole, notifyUsers, notifyWork } from "@/lib/notify";
-import { findProject, isId, marketingUsernames, syncProjectStatus, validEmployeeCodes } from "@/lib/project-access";
+import { findProject, isId, marketingUsernames, otherUsernames, syncProjectStatus, validEmployeeCodes } from "@/lib/project-access";
 import { canEditProjectShell, canManageDepartment, defaultDepartment, type Department, type ProjectType } from "@/lib/projects";
 import { milestoneSchema, projectSchema, projectUpdateSchema } from "@/schemas/project";
 import { Client } from "@/models/client";
@@ -144,14 +144,21 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
 
   const all = await validEmployeeCodes(data.assignees, user);
   const marketingSet = await marketingUsernames();
-  const teamOf = (department: Department) => all.filter((a) => marketingSet.has(a) === (department === "marketing"));
+  // People of the Other team (no admin) can go on either team, but only the Super Admin picks them.
+  const anyTeam = user.role === "superadmin" ? await otherUsernames() : new Set<string>();
+  const inTeam = (a: string, department: Department) => anyTeam.has(a) || marketingSet.has(a) === (department === "marketing");
+  const teamOf = (department: Department) => all.filter((a) => inTeam(a, department));
   // With both teams the people picked are split between the two milestones; otherwise they must all belong to the one team.
-  if (departments.length === 1 && all.some((a) => marketingSet.has(a) !== (departments[0] === "marketing"))) {
+  if (departments.length === 1 && all.some((a) => !inTeam(a, departments[0] ?? "software"))) {
     return fail(departments[0] === "marketing" ? "Choose employees from the marketing team only." : "Choose employees from the software team only.");
   }
 
   const existing = id && isId(id) ? await Milestone.findOne({ _id: id, projectId: project._id }) : null;
   if (id && !existing) return fail("Milestone not found.");
+  // The Other team's work is hidden from the Project Manager and Marketing head, so they cannot change it, and cannot drop an Other person from a shared milestone.
+  const otherTeam = existing && user.role !== "superadmin" ? await otherUsernames() : new Set<string>();
+  if (existing && existing.assignees.length > 0 && existing.assignees.every((a) => otherTeam.has(a))) return fail("Milestone not found.");
+  const keepOther = existing ? existing.assignees.filter((a) => otherTeam.has(a)) : [];
   // A milestone must fit inside the project's own dates (checked when the date is new or changed).
   const outside = (d: string) => Boolean(d) && ((project.startDate && d < project.startDate) || (project.dueDate && d > project.dueDate));
   const projectRange = `${project.startDate || "…"} → ${project.dueDate || "…"}`;
@@ -174,7 +181,7 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
 
   const removed: string[] = [];
   for (const department of departments) {
-    const assignees = teamOf(department);
+    const assignees = [...new Set([...teamOf(department), ...keepOther])];
     if (existing) removed.push(...existing.assignees.filter((a) => !assignees.includes(a)));
     if (existing) {
       Object.assign(existing, { ...data, department, assignees });
@@ -204,6 +211,10 @@ export async function deleteMilestoneAction(code: string, id: string): Promise<A
   const project = await findProject(user, code);
   const milestone = project && isId(id) ? await Milestone.findOne({ _id: id, projectId: project._id }) : null;
   if (!project || !milestone) return fail("Milestone not found.");
+  if (user.role !== "superadmin" && milestone.assignees.length > 0) {
+    const other = await otherUsernames();
+    if (milestone.assignees.every((a) => other.has(a))) return fail("Milestone not found.");
+  }
   if (!canManageDepartment(user.role, project.type, milestone.department)) return fail("You cannot delete this milestone.");
   await Task.deleteMany({ milestoneId: milestone._id });
   await milestone.deleteOne();

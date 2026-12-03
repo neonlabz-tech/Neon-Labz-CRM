@@ -16,7 +16,7 @@ export function DepartmentForm({ values }: { values: { id?: string; name: string
       <Field label="Department name" required name="name" defaultValue={values.name} maxLength={80} />
       <SelectField label="Admin signs in as" required name="role" defaultValue={values.role}>
         <option value="" disabled>Choose a type</option>
-        {DEPARTMENT_KINDS.map((k) => <option key={k.role} value={k.role}>{k.label} ({k.prefix})</option>)}
+        {DEPARTMENT_KINDS.map((k) => <option key={k.role} value={k.role}>{k.prefix ? `${k.label} (${k.prefix})` : k.label}</option>)}
       </SelectField>
     </ActionForm>
   );

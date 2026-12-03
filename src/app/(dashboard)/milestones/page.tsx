@@ -16,7 +16,7 @@ import { can } from "@/lib/permissions";
 import { connectDb } from "@/lib/db";
 import { keepOwn, ownView } from "@/lib/own";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
-import { accountFilter, activeEmployees, isMarketingAccount, marketingUsernames, visibleProjectFilter } from "@/lib/project-access";
+import { accountFilter, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
 import { canManageDepartment, MILESTONE_STATUS, type Department, type ProjectType } from "@/lib/projects";
 import { formatDay } from "@/lib/utils";
 import { Milestone } from "@/models/milestone";
@@ -40,9 +40,11 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
   const admin = user.role === "superadmin";
 
   await connectDb();
-  const [projects, accounts] = await Promise.all([
-    Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm)] : [])] }).select("code name clientName type status startDate dueDate description").lean(),
+  const [projects, accounts, hidden] = await Promise.all([
+    Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])] }).select("code name clientName type status startDate dueDate description").lean(),
     admin && !own ? User.find({ role: { $in: ["pm", "marketing"] } }).select("username fullName").sort({ username: 1 }).lean() : [],
+    // A Project Manager or Marketing head never sees the Other team's work.
+    hiddenWorkFor(user.role),
   ]);
   const byId = new Map(projects.map((p) => [String(p._id), p]));
   const rx = q ? new RegExp(escapeRegex(q), "i") : null;
@@ -53,29 +55,34 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
     ...(user.role === "pm" ? [{ department: "software" }] : user.role === "marketing" ? [{ department: "marketing" }] : []),
     // The Super Admin looking at one account sees that account's part of each project.
     ...(admin && pm ? [{ department: isMarketingAccount(pm) ? "marketing" : "software" }] : []),
+    ...(hidden.milestones.length ? [{ _id: { $nin: hidden.milestones } }] : []),
     ...(status in MILESTONE_STATUS ? [{ status }] : []),
     ...(assigned ? [{ assignees: assigned }] : []),
     ...(rx ? [{ $or: [{ title: rx }, { projectId: { $in: matchedProjects } }] }] : []),
   ];
   const filter = { $and: conditions };
-  const [rows, total] = await Promise.all([
+  const [rawRows, total] = await Promise.all([
     Milestone.find(filter).sort({ createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Milestone.countDocuments(filter),
   ]);
+  // A milestone shared with the Other team keeps its other people; the Other team's names are taken off.
+  const rows = withoutHiddenWork(hidden, rawRows, []).milestones;
   // The window behind a project name shows that project's own milestones and tasks, for the part the person runs.
   const shownIds = [...new Set(rows.map((r) => String(r.projectId)))].flatMap((id) => { const project = byId.get(id); return project ? [project._id] : []; });
-  const [projectMilestones, projectTasks, people, marketingSet] = await Promise.all([
+  const [rawProjectMilestones, rawProjectTasks, people, marketingSet, others] = await Promise.all([
     Milestone.find({ projectId: { $in: shownIds } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
     Task.find({ projectId: { $in: shownIds } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department").sort({ createdAt: 1 }).lean(),
-    activeEmployees(),
+    activeEmployees(user.role),
     marketingUsernames(),
+    user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
   ]);
+  const { milestones: projectMilestones, tasks: projectTasks } = withoutHiddenWork(hidden, rawProjectMilestones, rawProjectTasks);
   const partsOf = (type: ProjectType): Department[] => (["software", "marketing"] as Department[]).filter((d) => admin || canManageDepartment(user.role, type, d));
   // Employees, plus the Project Managers and Marketing heads: the Super Admin sees all of them; a PM or MD sees the employees and themselves.
   const employees = people.filter((e) => e.role === "employee" || admin || e.username === user.username).map((e) => ({ username: e.username, label: e.fullName ? `${e.fullName} (${e.username})` : e.username }));
-  const software = employees.filter((e) => !marketingSet.has(e.username));
-  const marketing = employees.filter((e) => marketingSet.has(e.username));
-  const mixed = employees.map((e) => ({ ...e, label: `${e.label} · ${marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
+  const software = employees.filter((e) => !marketingSet.has(e.username) || others.has(e.username));
+  const marketing = employees.filter((e) => marketingSet.has(e.username) || others.has(e.username));
+  const mixed = employees.map((e) => ({ ...e, label: `${e.label} · ${others.has(e.username) ? "Other" : marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
   // Clicking a project or a milestone opens that project's task board: drag a task to a new column to change its status.
   // The board is built once for each project on the page; every cell that names the project opens that one window.
   const boardWindow = (project: (typeof projects)[number]) => {
@@ -101,7 +108,7 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
       </BoardDialog>
     );
   };
-  const boardDialog = (project: (typeof projects)[number], trigger: React.ReactNode) => <BoardTrigger code={project.code}>{trigger}</BoardTrigger>;
+  const boardDialog = (project: (typeof projects)[number], trigger: React.ReactNode, milestone?: string) => <BoardTrigger code={project.code} milestone={milestone}>{trigger}</BoardTrigger>;
   // The Assigned filter lists the people of the part the signed-in person runs; the Super Admin sees everyone.
   const assignable = employees.filter((e) => admin || (user.role === "marketing" ? marketingSet.has(e.username) : !marketingSet.has(e.username)));
   const keep = { ...keepOwn(own), ...(pm ? { pm } : {}) };
@@ -133,7 +140,7 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
           rowKey={(r) => String(r._id)}
           columns={[
             { header: "Project", cell: (r) => { const project = byId.get(String(r.projectId)); return project ? boardDialog(project, project.name) : "Project removed"; } },
-            { header: "Milestone", cell: (r) => { const project = byId.get(String(r.projectId)); return project ? boardDialog(project, r.title) : r.title; } },
+            { header: "Milestone", cell: (r) => { const project = byId.get(String(r.projectId)); return project ? boardDialog(project, r.title, String(r._id)) : r.title; } },
             { header: "Part", cell: (r) => <span className="capitalize">{r.department}</span> },
             { header: "Start", cell: (r) => formatDay(r.startDate) },
             { header: "Due", cell: (r) => formatDay(r.dueDate) },

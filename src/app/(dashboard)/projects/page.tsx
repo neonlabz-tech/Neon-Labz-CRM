@@ -17,8 +17,8 @@ import { keepOwn, ownView } from "@/lib/own";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
-import { accountFilter, activeEmployees, isMarketingAccount, marketingUsernames, visibleProjectFilter } from "@/lib/project-access";
-import { canEditProjectShell, canManageDepartment, PROJECT_STATUS, PROJECT_TYPES, partsLine, statusFor, type Department, type ProjectType } from "@/lib/projects";
+import { accountFilter, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, visibleStatuses, withoutHiddenWork } from "@/lib/project-access";
+import { canEditProjectShell, canManageDepartment, PROJECT_STATUS, PROJECT_TYPES, partsLine, statusFor, visibleStatus, type Department, type ProjectType } from "@/lib/projects";
 import { formatDay } from "@/lib/utils";
 import { Lead } from "@/models/lead";
 import { Milestone } from "@/models/milestone";
@@ -43,7 +43,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const viewOnly = admin && !own;
   // The Super Admin looking at one account sees the projects the way that account does: its own part, status and progress.
   const lens: typeof user.role = admin && pm && !own ? (isMarketingAccount(pm) ? "marketing" : "pm") : user.role;
-  const scope = [await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm)] : [])];
+  const scope = [await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])];
 
   const filter: Record<string, unknown>[] = [...scope, { archived: showArchived }];
   if (PROJECT_TYPES.includes(type as never)) filter.push({ type });
@@ -61,21 +61,28 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const where = { $and: filter };
 
   await connectDb();
-  const [rows, total, tally, accounts, incoming, people, marketingSet] = await Promise.all([
+  const [rows, total, tally, accounts, incoming, people, marketingSet, others, hidden] = await Promise.all([
     Project.find(where).select("code name clientName type status softwareStatus marketingStatus startDate dueDate description owner").sort({ createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Project.countDocuments(where),
-    Project.find({ $and: scope }).select("status type softwareStatus marketingStatus archived").lean(),
+    Project.find({ $and: scope }).select("_id status type softwareStatus marketingStatus archived").lean(),
     viewOnly ? User.find({ role: { $in: ["pm", "marketing"] } }).select("username fullName").sort({ username: 1 }).lean() : [],
     viewOnly ? Lead.find({ status: "Converted" }).select("business phone email address owner notes next date").sort({ updatedAt: -1 }).limit(50).lean() : [],
-    activeEmployees(),
+    activeEmployees(user.role),
     marketingUsernames(),
+    // The Other team (no admin) can be put on either side, but only the Super Admin sees them.
+    user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
+    // A Project Manager or Marketing head never sees the Other team's work.
+    hiddenWorkFor(user.role),
   ]);
   const employees = people.map((p) => ({ username: p.username, label: p.fullName ? `${p.fullName} (${p.username})` : p.username }));
   // The two reads do not depend on each other, so they run together.
-  const [milestones, taskRows] = await Promise.all([
+  const [allMilestones, allTasks] = await Promise.all([
     Milestone.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
     Task.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department").sort({ createdAt: 1 }).lean(),
   ]);
+  const { milestones, tasks: taskRows } = withoutHiddenWork(hidden, allMilestones, allTasks);
+  const goneIds = new Set(hidden.milestones.map(String));
+  const statusShown = (r: (typeof rows)[number]) => visibleStatus(lens, r, milestones.filter((m) => String(m.projectId) === String(r._id)), allMilestones.some((m) => String(m.projectId) === String(r._id) && goneIds.has(String(m._id))));
   // Each person sees the part of the project they run: Software for the project manager, Marketing for the marketing head, both for the Super Admin.
   const partsOf = (type: ProjectType): Department[] => (["software", "marketing"] as Department[]).filter((d) => (admin && lens === user.role) || canManageDepartment(lens, type, d));
   const progressOf = (id: unknown, type: ProjectType) => {
@@ -84,9 +91,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     const done = mine.filter((t) => t.status === "done").length;
     return { done, total: mine.length, percent: mine.length ? Math.round((done / mine.length) * 100) : 0 };
   };
-  const software = employees.filter((e) => !marketingSet.has(e.username));
-  const marketing = employees.filter((e) => marketingSet.has(e.username));
-  const mixed = employees.map((e) => ({ ...e, label: `${e.label} · ${marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
+  const software = employees.filter((e) => !marketingSet.has(e.username) || others.has(e.username));
+  const marketing = employees.filter((e) => marketingSet.has(e.username) || others.has(e.username));
+  const mixed = employees.map((e) => ({ ...e, label: `${e.label} · ${others.has(e.username) ? "Other" : marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
   // The project name opens just the Milestones part: each milestone's task board, with edit and delete beside every milestone and task.
   const boardDialog = (r: (typeof rows)[number]) => {
     const type = r.type as ProjectType;
@@ -112,12 +119,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     );
   };
   const viewDialog = (r: (typeof rows)[number], trigger?: React.ReactNode) => (
-    <ProjectView project={{ ...r, status: statusFor(lens, r) }} partsLine={user.role === "superadmin" ? partsLine(r) : ""} parts={partsOf(r.type as ProjectType)} milestones={milestones.filter((m) => String(m.projectId) === String(r._id))} tasks={taskRows.filter((t) => String(t.projectId) === String(r._id))} trigger={trigger} />
+    <ProjectView project={{ ...r, status: statusShown(r) }} partsLine={user.role === "superadmin" ? partsLine(r) : ""} parts={partsOf(r.type as ProjectType)} milestones={milestones.filter((m) => String(m.projectId) === String(r._id))} tasks={taskRows.filter((t) => String(t.projectId) === String(r._id))} trigger={trigger} />
   );
   const active = tally.filter((p) => !p.archived);
-  const inProgress = active.filter((p) => statusFor(lens, p) === "in-progress").length;
-  const completed = active.filter((p) => statusFor(lens, p) === "completed").length;
-  const onHold = active.filter((p) => statusFor(lens, p) === "on-hold").length + tally.length - active.length;
+  // The cards count each project the way this person sees it, without the Other team's milestones.
+  const tallyStatus = await visibleStatuses(lens, tally, hidden);
+  const shownOf = (p: (typeof tally)[number]) => tallyStatus.get(String(p._id)) ?? statusFor(lens, p);
+  const inProgress = active.filter((p) => shownOf(p) === "in-progress").length;
+  const completed = active.filter((p) => shownOf(p) === "completed").length;
+  const onHold = active.filter((p) => shownOf(p) === "on-hold").length + tally.length - active.length;
   const keep = { ...keepOwn(own), ...(pm ? { pm } : {}) };
 
   return (
@@ -151,7 +161,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             { header: "Project name", cell: (r) => viewDialog(r, r.name) },
             { header: "Client", cell: (r) => r.clientName },
             { header: "Type", cell: (r) => <span className="capitalize">{r.type}</span> },
-            { header: "Status", cell: (r) => { const shown = statusFor(lens, r); const parts = user.role === "superadmin" ? partsLine(r) : ""; return <div><Badge tone={shown === "completed" ? "success" : shown === "on-hold" ? "warning" : "info"}>{PROJECT_STATUS[shown as keyof typeof PROJECT_STATUS]}</Badge>{parts && <p className="mt-1 text-xs text-muted">{parts}</p>}</div>; } },
+            { header: "Status", cell: (r) => { const shown = statusShown(r); const parts = user.role === "superadmin" ? partsLine(r) : ""; return <div><Badge tone={shown === "completed" ? "success" : shown === "on-hold" ? "warning" : "info"}>{PROJECT_STATUS[shown as keyof typeof PROJECT_STATUS]}</Badge>{parts && <p className="mt-1 text-xs text-muted">{parts}</p>}</div>; } },
             {
               header: "Progress",
               cell: (r) => {

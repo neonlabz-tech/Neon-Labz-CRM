@@ -94,9 +94,9 @@ export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: P
   return (
     <>
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
-        <button onClick={() => setOpen(true)} className="rounded-lg p-2 hover:bg-brand-50" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
-        <Image src="/logo.png" alt="NeonLabz" width={120} height={30} className="h-7 w-auto" />
-        {bell}
+        <button onClick={() => setOpen(true)} className="shrink-0 rounded-lg p-2 hover:bg-brand-50" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
+        <Image src="/logo.png" alt="NeonLabz" width={120} height={30} className="h-[23px] w-auto min-w-0 shrink sm:h-7" />
+        <div className="shrink-0">{bell}</div>
       </header>
 
       {open && <div className="fixed inset-0 z-40 bg-ink/40 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}

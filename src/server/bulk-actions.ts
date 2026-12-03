@@ -11,7 +11,7 @@ import { readXlsx } from "@/lib/xlsx-read";
 import { PLAN_COLUMNS } from "@/lib/bulk-plan";
 import { done, fail } from "@/lib/form";
 import { notifyUsers } from "@/lib/notify";
-import { findProject, marketingUsernames, recomputeMilestone, syncProjectStatus, validEmployeeCodes } from "@/lib/project-access";
+import { findProject, marketingUsernames, otherUsernames, recomputeMilestone, syncProjectStatus, validEmployeeCodes } from "@/lib/project-access";
 import { canManageDepartment, defaultDepartment, type Department, type ProjectType } from "@/lib/projects";
 import { Client } from "@/models/client";
 import { Milestone } from "@/models/milestone";
@@ -67,6 +67,7 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
   const errors: string[] = [];
   const bad = (line: number, text: string) => errors.push(`Row ${line}: ${text}`);
   const marketingSet = await marketingUsernames();
+  const anyTeam = user.role === "superadmin" ? await otherUsernames() : new Set<string>();
   const guestClient = Boolean(await Client.exists({ code: project.clientCode, guest: true }));
   const known = await Milestone.find({ projectId: project._id }).select("title department assignees startDate dueDate").lean();
   const outsideProject = (d: string) => Boolean(d) && ((project.startDate && d < project.startDate) || (project.dueDate && d > project.dueDate));
@@ -105,7 +106,7 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
         if (department === "marketing" && !guestClient && ((start && !dateIsAllowed(start)) || !dateIsAllowed(due))) { bad(line, "marketing milestone dates cannot be before today."); continue; }
         people = await valid(peopleText);
         if (!peopleText.length || people.length !== peopleText.length) { bad(line, "milestone_people must be active login codes you may assign (for example EMP001 EMP002)."); continue; }
-        if (people.some((p) => marketingSet.has(p) !== (department === "marketing"))) { bad(line, `milestone_people must all be from the ${department} team.`); continue; }
+        if (people.some((p) => !anyTeam.has(p) && marketingSet.has(p) !== (department === "marketing"))) { bad(line, `milestone_people must all be from the ${department} team.`); continue; }
       }
       ms = { key, title: old ? old.title : title || key, start: old ? old.startDate : start, due: old ? old.dueDate : due, department, people, row: line, existingId: old ? String(old._id) : null };
       milestones.set(key, ms);

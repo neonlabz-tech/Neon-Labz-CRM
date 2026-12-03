@@ -27,10 +27,19 @@ export function BoardDialog({ code, title, subtitle, children }: Props) {
   );
 }
 
-/** A project or milestone name that opens that project's board window. */
-export function BoardTrigger({ code, children }: { code: string; children: React.ReactNode }) {
+/** A project or milestone name that opens that project's board window. A milestone name opens it with only that milestone; a project name shows them all. */
+export function BoardTrigger({ code, milestone, children }: { code: string; milestone?: string; children: React.ReactNode }) {
+  const open = () => {
+    const dialog = windows.get(code);
+    if (!dialog) return;
+    const cards = Array.from(dialog.querySelectorAll<HTMLElement>("[data-ms]"));
+    // A milestone that is not on the board (not visible to this person) shows them all rather than an empty window.
+    const focus = milestone && cards.some((card) => card.dataset.ms === milestone) ? milestone : "";
+    cards.forEach((card) => { card.style.display = focus && card.dataset.ms !== focus ? "none" : ""; });
+    dialog.showModal();
+  };
   return (
-    <button type="button" title="Milestones and tasks" aria-label="Milestones and tasks" onClick={() => windows.get(code)?.showModal()} className="text-left font-semibold text-brand-700 hover:underline">
+    <button type="button" title="Milestones and tasks" aria-label="Milestones and tasks" onClick={open} className="text-left font-semibold text-brand-700 hover:underline">
       {children}
     </button>
   );

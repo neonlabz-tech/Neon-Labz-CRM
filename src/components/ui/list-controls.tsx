@@ -5,7 +5,7 @@ import { ALL_LIMIT, PAGE_SIZE } from "@/lib/pagination";
 
 type Filter = { name: string; label: string; value: string; options: { value: string; label: string }[] };
 
-export function SearchBar({ q, placeholder, filters = [], keep = {}, range }: { q: string; placeholder: string; filters?: Filter[]; keep?: Record<string, string>; range?: { from: string; to: string } }) {
+export function SearchBar({ q, placeholder, filters = [], keep = {}, range, rangeLabel }: { q: string; placeholder: string; filters?: Filter[]; keep?: Record<string, string>; range?: { from: string; to: string }; rangeLabel?: string }) {
   return (
     <AutoForm className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-3 shadow-[0_1px_3px_rgba(28,33,66,0.06)]">
       {Object.entries(keep).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
@@ -20,10 +20,12 @@ export function SearchBar({ q, placeholder, filters = [], keep = {}, range }: { 
         </select>
       ))}
       {range && (
-        <>
+        // With a label the dates sit on their own row, after the label.
+        <div className={rangeLabel ? "flex basis-full flex-wrap items-center gap-3" : "contents"}>
+          {rangeLabel && <span className="text-sm font-semibold text-ink">{rangeLabel}</span>}
           <input key={`from-${range.from}`} type="date" name="from" defaultValue={range.from} aria-label="From date" className="h-11 rounded-xl border border-line bg-white px-3 text-sm" />
           <input key={`to-${range.to}`} type="date" name="to" defaultValue={range.to} aria-label="To date" className="h-11 rounded-xl border border-line bg-white px-3 text-sm" />
-        </>
+        </div>
       )}
     </AutoForm>
   );

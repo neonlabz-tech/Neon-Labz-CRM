@@ -8,7 +8,7 @@ import { PRIORITY, taskStatusKeys, TASK_STATUS } from "@/lib/projects";
 import { saveTaskAction } from "@/server/task-actions";
 
 type MilestoneOption = { id: string; title: string; department: "software" | "marketing"; finished: boolean; assignees: string[]; startDate?: string; dueDate?: string };
-type Props = { projectCode: string; milestones: MilestoneOption[]; employees: { username: string; label: string; marketing: boolean }[] };
+type Props = { projectCode: string; milestones: MilestoneOption[]; employees: { username: string; label: string; marketing: boolean; any?: boolean }[] };
 
 /** Add a task from the projects list: pick the milestone first, then one of the employees who are on that milestone. */
 export function QuickTaskForm({ projectCode, milestones, employees }: Props) {
@@ -16,7 +16,7 @@ export function QuickTaskForm({ projectCode, milestones, employees }: Props) {
   if (milestones.length === 0) return <p className="text-sm text-muted">This project has no milestones yet. Add a milestone first, then add tasks to it.</p>;
   const chosen = milestones.find((m) => m.id === milestoneId);
   // Only the employees of the milestone's own team: Software for a software milestone, Marketing for a marketing one.
-  const pool = chosen ? employees.filter((e) => chosen.assignees.includes(e.username) && e.marketing === (chosen.department === "marketing")) : [];
+  const pool = chosen ? employees.filter((e) => chosen.assignees.includes(e.username) && (e.any || e.marketing === (chosen.department === "marketing"))) : [];
   return (
     <ActionForm action={saveTaskAction} submit="Add task" resetOnSuccess className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="projectCode" value={projectCode} />

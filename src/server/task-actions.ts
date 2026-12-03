@@ -9,7 +9,7 @@ import { addDays, todayISO } from "@/lib/dates";
 import { nextSeq, taskCode } from "@/lib/counters";
 import { done, fail, invalid } from "@/lib/form";
 import { notifyRole, notifyUsers } from "@/lib/notify";
-import { employeeOnMilestone, findProject, isId, marketingUsernames, recomputeMilestone, validEmployeeCodes } from "@/lib/project-access";
+import { employeeOnMilestone, findProject, isId, marketingUsernames, otherUsernames, recomputeMilestone, validEmployeeCodes } from "@/lib/project-access";
 import { can } from "@/lib/permissions";
 import { canManageDepartment, employeeMayMove, stampTask, TASK_STATUS, type TaskStatus } from "@/lib/projects";
 import { taskSchema } from "@/schemas/project";
@@ -64,7 +64,7 @@ export async function saveTaskAction(_: ActionState, formData: FormData): Promis
   } else {
     if (!canManageDepartment(user.role, project.type, lane)) return fail("You cannot manage tasks in this part of the project.");
     if (assigneeCode && !(await validEmployeeCodes([assigneeCode], user)).length) return fail("Choose an active person from the list.");
-    if (assigneeCode && (await marketingUsernames()).has(assigneeCode) !== (lane === "marketing")) return fail(lane === "marketing" ? "Choose someone from the marketing team." : "Choose someone from the software team.");
+    if (assigneeCode && !(user.role === "superadmin" && (await otherUsernames()).has(assigneeCode)) && (await marketingUsernames()).has(assigneeCode) !== (lane === "marketing")) return fail(lane === "marketing" ? "Choose someone from the marketing team." : "Choose someone from the software team.");
     if (assigneeCode && milestone.assignees.length && !milestone.assignees.includes(assigneeCode)) return fail("Assign that employee to this milestone first.");
   }
 
@@ -99,7 +99,7 @@ export async function saveTaskAction(_: ActionState, formData: FormData): Promis
   if (before && before !== status) {
     await writeAudit(user.username, "task.status", { task: saved.title, project: project.name, milestone: milestone.title, from: before, to: status });
   }
-  if (user.role === "employee" && lane === "marketing") await notifyRole("marketing", `${user.username} updated work on ${project.name}.`, `/projects/${code}`);
+  if (user.role === "employee" && lane === "marketing" && !(await otherUsernames()).has(user.username)) await notifyRole("marketing", `${user.username} updated work on ${project.name}.`, `/projects/${code}`);
 
   refresh(code);
   return done(extendMilestone ? `Task saved. The milestone due date moved to ${data.dueDate} too.${project.dueDate && data.dueDate > project.dueDate ? ` The project due date (${project.dueDate}) is earlier; change it separately.` : ""}` : existing ? "Task saved." : "Task added.");
@@ -136,7 +136,7 @@ export async function moveTaskAction(code: string, taskId: string, status: TaskS
   if (user.role !== "employee" && before === "done" && status !== "done" && task.assigneeCode) {
     await notifyUsers([task.assigneeCode], `${user.username} moved “${task.title}” back to ${TASK_STATUS[status]}.`, `/projects/${code}`);
   }
-  if (user.role === "employee" && task.department === "marketing") await notifyRole("marketing", `${user.username} moved “${task.title}” to ${TASK_STATUS[status]}.`, `/projects/${code}`);
+  if (user.role === "employee" && task.department === "marketing" && !(await otherUsernames()).has(user.username)) await notifyRole("marketing", `${user.username} moved “${task.title}” to ${TASK_STATUS[status]}.`, `/projects/${code}`);
   refresh(code);
   return done(`Moved to ${TASK_STATUS[status]}.`);
 }

@@ -1,22 +1,32 @@
 import "server-only";
 import { connectDb } from "@/lib/db";
-import { CompanyTask } from "@/models/company-task";
+import { ensureCompanyMigrated } from "@/lib/company-migrate";
+import { CompanyItem } from "@/models/company-item";
 
 export type CompanyWork = { assignee: string; status: string; dueDate: string; completedAt: Date | null; doneAt: Date | null };
 
 /**
- * Company tasks that count for a score between the two moments: finished (Done) in the period, or still open and past their due date.
- * Each Done task earns 1 extra point; days overdue count like a project task's.
+ * Each person's share of a company task that counts for a score between the two moments: marked Done in the period, or still being worked on past the due date.
+ * Each Done share earns 2 extra points; days overdue count like a project task's. The status uses the project task words so the score code is shared.
  */
 export async function companyWork(start: Date, end: Date, today: string): Promise<CompanyWork[]> {
+  await ensureCompanyMigrated();
   await connectDb();
-  const rows = await CompanyTask.find({
-    assignee: { $ne: "" },
+  const rows = await CompanyItem.find({
     $or: [
-      { doneAt: { $gte: start, $lte: end } },
-      { completedAt: { $gte: start, $lte: end } },
-      { status: { $in: ["not-started", "in-progress"] }, dueDate: { $ne: "", $lt: today } },
+      { takers: { $elemMatch: { doneAt: { $gte: start, $lte: end } } } },
+      { takers: { $elemMatch: { completedAt: { $gte: start, $lte: end } } } },
+      { dueDate: { $ne: "", $lt: today }, "takers.status": "taken" },
     ],
-  }).select("assignee status dueDate completedAt doneAt").lean();
-  return rows.map((r) => ({ assignee: r.assignee, status: r.status, dueDate: r.dueDate ?? "", completedAt: r.completedAt ?? null, doneAt: r.doneAt ?? null }));
+  }).select("dueDate takers").lean();
+  const within = (d: Date | null | undefined) => Boolean(d) && (d as Date) >= start && (d as Date) <= end;
+  const out: CompanyWork[] = [];
+  for (const r of rows) {
+    for (const t of r.takers) {
+      const late = t.status === "taken" && Boolean(r.dueDate) && (r.dueDate as string) < today;
+      if (!within(t.doneAt) && !within(t.completedAt) && !late) continue;
+      out.push({ assignee: t.username, status: t.status === "taken" ? "in-progress" : t.status, dueDate: r.dueDate ?? "", completedAt: t.completedAt ?? null, doneAt: t.doneAt ?? null });
+    }
+  }
+  return out;
 }

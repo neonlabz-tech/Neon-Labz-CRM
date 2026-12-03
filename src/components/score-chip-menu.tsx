@@ -1,5 +1,6 @@
 "use client";
 
+import { Clock, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +9,8 @@ export type ScoreDetail = {
   rank: number;
   of: number;
   team: "software" | "marketing" | "sales";
+  /** Tasks given to this person in the period. */
+  assigned: number;
   left: number;
   /** Days of tasks being overdue in the period, and the points each one costs. */
   overdueDays: number;
@@ -15,10 +18,13 @@ export type ScoreDetail = {
   converted: number;
   leave: number;
   nonApproved: number;
-  /** Company tasks marked Done in the period: 1 extra point each. */
+  /** Points from company tasks marked Done in the period: 2 extra points each. */
   bonus: number;
   /** The score of 3rd place, so everyone else can see what top 3 takes. */
   thirdScore: number | null;
+  /** Finished work counted in the period, and how much 1st to 3rd place needs. */
+  done: number;
+  podiumMin: number;
   days: number;
   penalty: number;
   /** No work is counted for this person yet (no task given, or no Sales target), so there is a score of 0 but no place. */
@@ -26,9 +32,9 @@ export type ScoreDetail = {
 };
 
 const PLACE = [
-  { label: "1st", style: "border-amber-300 bg-amber-100 text-amber-800" },
-  { label: "2nd", style: "border-slate-300 bg-slate-100 text-slate-700" },
-  { label: "3rd", style: "border-orange-300 bg-orange-100 text-orange-800" },
+  { label: "1st" },
+  { label: "2nd" },
+  { label: "3rd" },
 ];
 
 /** One emoji for each place: medals for the top 3, then a different one down to 10th, and one for everyone after. */
@@ -43,11 +49,21 @@ function ordinal(n: number): string {
   return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
 }
 
-function Line({ label, value, bad }: { label: string; value: React.ReactNode; bad?: boolean }) {
+/** One score modifier: its name, a small tag with the points each one is worth, and the count. */
+function Row({ label, tag, bad, value, loss }: { label: string; tag: string; bad?: boolean; value: React.ReactNode; loss?: boolean }) {
   return (
-    <div className="flex items-center justify-between py-1.5 text-sm">
-      <dt className="text-muted">{label}</dt>
-      <dd className={cn("font-semibold tabular-nums", bad ? "text-danger" : "text-ink")}>{value}</dd>
+    <div className="flex items-center justify-between py-2 text-sm">
+      <span className="flex items-center gap-2 text-ink">{label}{tag && <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold", loss ? "bg-rose-100 text-rose-600" : "bg-emerald-100 text-emerald-700")}>{tag}</span>}</span>
+      <span className={cn("font-bold tabular-nums", bad ? "text-danger" : "text-brand-600")}>{value}</span>
+    </div>
+  );
+}
+
+function Tile({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm">
+      <span className="text-muted">{label}</span>
+      <span className="font-bold tabular-nums text-ink">{value}</span>
     </div>
   );
 }
@@ -66,6 +82,8 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
   }, [open]);
 
   const place = !d.unranked && d.rank <= 3 ? PLACE[d.rank - 1] : null;
+  // One look for every place: a soft purple, rounded box with a purple border.
+  const tone = "border-[#8b5cf6] bg-[#faf7ff] text-[#2e1065] shadow-[0_4px_14px_rgba(139,92,246,0.18)]";
   const gap = d.thirdScore === null ? null : Math.max(0, d.thirdScore - d.score);
   return (
     <div className="relative" ref={box}>
@@ -75,33 +93,61 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         title={`Your score for the last ${d.days} days. Click for details.`}
-        className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition hover:brightness-95", place ? place.style : "border-line bg-brand-50 text-brand-700")}
+        className={cn("inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-2xl border px-2.5 text-xs font-bold transition sm:gap-1.5 sm:px-3 sm:text-sm hover:brightness-95", tone)}
       >
-        <span aria-hidden="true">{d.unranked || d.score === 0 ? "😞" : emojiFor(d.rank)}</span>
-        {d.unranked ? `Score ${d.score}` : `${place ? place.label : ordinal(d.rank)} · ${d.score}`}
+        <span aria-hidden="true" className="text-base leading-none">{d.unranked || d.score === 0 ? "😞" : emojiFor(d.rank)}</span>
+        {d.unranked ? `Score ${d.score}` : `${place ? place.label : ordinal(d.rank)} Rank`}
       </button>
       {open && (
-        <div role="dialog" aria-label="Your score" className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-line bg-white p-4 shadow-xl">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Your score · last {d.days} days</p>
-          <p className="mt-1 text-3xl font-bold text-ink">{d.score}<span className="text-base font-semibold text-muted"> / 100</span></p>
-          <p className="text-sm text-muted">{d.unranked ? "No place yet" : place ? `${place.label} place in the company` : `Rank ${d.rank} of ${d.of}`}</p>
-          <dl className="mt-3 divide-y divide-line border-t border-line">
-            {d.team === "sales" ? (
-              <Line label="Clients converted" value={d.converted} />
+        <div role="dialog" aria-label="Your score" className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-brand-200 bg-gradient-to-b from-brand-50 to-white p-4 shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700">Your score · last {d.days} days</p>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted"><Clock className="h-3 w-3" />Every 15m</span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            {d.unranked ? (
+              <p className="text-xl font-extrabold text-ink">No place yet</p>
+            ) : (
+              <p className="text-4xl font-extrabold leading-none text-ink">{place ? place.label : ordinal(d.rank)}<span className="ml-1.5 text-sm font-semibold text-muted">of {d.of}</span></p>
+            )}
+            <div className="shrink-0 whitespace-nowrap rounded-xl border border-brand-200 bg-white px-3 py-1.5">
+              <span className="mr-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-700">Score</span>
+              <span className="text-lg font-extrabold text-ink">{d.score}</span><span className="text-sm text-muted"> / 100</span>
+            </div>
+          </div>
+          <div className="mt-3 rounded-xl border border-brand-200 bg-brand-50/70 p-3">
+            {d.unranked ? (
+              <p className="text-xs text-brand-700">{`Nothing is counted for you in the last ${d.days} days yet. Your place shows once you have work counted.`}</p>
             ) : (
               <>
-                <Line label="Tasks left" value={d.left} />
-                <Line label={`Overdue days (−${d.overduePenalty} each)`} value={d.overdueDays} bad={d.overdueDays > 0} />
+                <div className="flex items-center justify-between text-sm font-bold text-ink">
+                  <span className="inline-flex items-center gap-1.5"><Trophy className="h-4 w-4 text-brand-600" />Top 3 eligibility</span>
+                  <span className="text-brand-700">{place ? "In the top 3" : `${Math.min(d.done, d.podiumMin)} / ${d.podiumMin} tasks`}</span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-brand-100"><div className="brand-gradient h-full rounded-full" style={{ width: `${place ? 100 : Math.min(100, Math.round((d.done / d.podiumMin) * 100))}%` }} /></div>
+                <p className="mt-2 text-xs text-brand-700">
+                  {place ? "You are in the top 3. Keep it up." : d.done < d.podiumMin ? `Finish ${d.podiumMin - d.done} more task${d.podiumMin - d.done === 1 ? "" : "s"} in ${d.days} days to qualify.` : gap === null ? "Top 3 will show once more people have a score." : `Top 3 starts at ${d.thirdScore}. You need ${gap} more point${gap === 1 ? "" : "s"}.`}
+                </p>
               </>
             )}
-            <Line label="Company tasks done (+1 each)" value={d.bonus > 0 ? `+${d.bonus}` : 0} />
-            <Line label="Leave days" value={d.leave} />
-            <Line label={`Non-approved leave (−${d.penalty} each)`} value={d.nonApproved} bad={d.nonApproved > 0} />
-          </dl>
-          <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-700">
-            {d.unranked ? `Nothing is counted for you in the last ${d.days} days yet. Your place shows once you have work counted.` : place ? "You are in the top 3. Keep it up." : gap === null ? "Top 3 will show once more people have a score." : `Top 3 starts at ${d.thirdScore}. You need ${gap} more point${gap === 1 ? "" : "s"}.`}
-          </p>
-          <p className="mt-2 text-[11px] text-muted">Updated every 15 minutes.</p>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {d.team === "sales" ? (
+              <Tile label="Clients converted" value={d.converted} />
+            ) : (
+              <>
+                <Tile label="Tasks assigned" value={d.assigned} />
+                <Tile label="Tasks left" value={d.left} />
+              </>
+            )}
+          </div>
+          <p className="mb-1 mt-4 text-[11px] font-bold uppercase tracking-wide text-brand-600">Score modifiers</p>
+          <div className="divide-y divide-brand-100">
+            {d.team !== "sales" && <Row label="Overdue days" tag={`−${d.overduePenalty} each`} loss value={d.overdueDays} bad={d.overdueDays > 0} />}
+            <Row label="Company tasks done" tag="+2 each" value={d.bonus > 0 ? `+${d.bonus}` : 0} />
+            <Row label="Leave days" tag="" value={d.leave} />
+            <Row label="Non-approved leave" tag={`−${d.penalty} each`} loss value={d.nonApproved} bad={d.nonApproved > 0} />
+          </div>
         </div>
       )}
     </div>

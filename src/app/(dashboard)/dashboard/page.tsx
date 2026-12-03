@@ -55,8 +55,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       {(ATTENDANCE_ROLES as readonly string[]).includes(user.role) && <Suspense fallback={null}><StartDay username={user.username} /></Suspense>}
       {board}
-      {/* The Project Manager reads these on the Notifications page, so the card is not repeated on their dashboard. */}
-      {user.role !== "pm" && <Notices username={user.username} />}
+      {/* The Project Manager and employees read these on the Notifications page, so the card is not repeated on their dashboard. */}
+      {user.role !== "pm" && user.role !== "employee" && <Notices username={user.username} />}
     </>
   );
 }

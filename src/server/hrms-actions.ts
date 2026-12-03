@@ -75,7 +75,8 @@ export async function saveEmployeeAction(_: ActionState, formData: FormData): Pr
   } else {
     const department = isId(data.department) ? await Department.findById(data.department).select("role").lean() : null;
     if (!department) return dup("department", "Choose a department. Add the department before adding people.");
-    const username = await createLogin(data.memberType === "admin" ? department.role : "employee", data.name, password, { email: data.email, phone: data.phone });
+    if (department.role === "other" && data.memberType === "admin") return dup("memberType", "This department has no admin. Choose Team member.");
+    const username = await createLogin(department.role !== "other" && data.memberType === "admin" ? department.role : "employee", data.name, password, { email: data.email, phone: data.phone });
     if (data.status !== "Active") await User.updateOne({ username }, { active: false });
     await Employee.create({ ...data, title, username });
     await writeAudit(admin.username, "hrms.employee.created", { username });

@@ -45,7 +45,7 @@ export function MilestonesBoard({ projectCode, type, role, username, milestones,
             startDate: t.startDate ?? "", dueDate: t.dueDate ?? "", description: richToHtml(t.description ?? ""), status: t.status, estimatedHours: t.estimatedHours ?? 0,
           }));
           return (
-            <Card key={id} className="border-transparent bg-gradient-to-b from-[#1c2142] via-[#4b1fa8] to-[#1c2142] text-white">
+            <Card key={id} data-ms={id} className="border-transparent bg-gradient-to-b from-[#1c2142] via-[#4b1fa8] to-[#1c2142] text-white">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-white">{m.title}</h3>

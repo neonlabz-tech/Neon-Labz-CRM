@@ -12,9 +12,9 @@ import { ActionForm } from "@/components/ui/form";
 import { requireAction, requireUser } from "@/lib/auth";
 import { param, type SearchParams } from "@/lib/pagination";
 import { connectDb } from "@/lib/db";
-import { activeEmployees, marketingUsernames, employeeOnMilestone, findProject } from "@/lib/project-access";
+import { activeEmployees, hiddenWorkFor, marketingUsernames, otherUsernames, employeeOnMilestone, findProject, withoutHiddenWork } from "@/lib/project-access";
 import { can } from "@/lib/permissions";
-import { canEditProjectShell, canManageDepartment, partsLine, PROJECT_STATUS, statusFor, type Department, type ProjectType } from "@/lib/projects";
+import { canEditProjectShell, canManageDepartment, partsLine, PROJECT_STATUS, visibleStatus, type Department, type ProjectType } from "@/lib/projects";
 import { Milestone } from "@/models/milestone";
 import { Task } from "@/models/task";
 import { updateProjectAction } from "@/server/project-actions";
@@ -26,37 +26,47 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   if (user.role === "employee") await requireAction("tasks.work");
   const { code } = await params;
   // Opened from My work (work=1): stay in My work, show only the person's own milestones and no project settings.
-  const fromWork = param(await searchParams, "work") === "1" && can(user.role, "tasks.work");
+  const sp = await searchParams;
+  const fromWork = param(sp, "work") === "1" && can(user.role, "tasks.work");
   const project = await findProject(user, code);
   if (!project) notFound();
 
   await connectDb();
-  const [milestones, tasks, people, marketingSet] = await Promise.all([
+  const [allMilestones, allTasks, people, marketingSet, others, hidden] = await Promise.all([
     Milestone.find({ projectId: project._id }).sort({ createdAt: 1 }).lean(),
     Task.find({ projectId: project._id }).sort({ createdAt: -1 }).lean(),
-    activeEmployees(),
+    activeEmployees(user.role),
     marketingUsernames(),
+    user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
+    // A Project Manager or Marketing head never sees the Other team's work.
+    hiddenWorkFor(user.role),
   ]);
+  const { milestones, tasks } = withoutHiddenWork(hidden, allMilestones, allTasks);
   // Employees, plus Project Managers and Marketing heads: the Super Admin sees all of them; a PM or MD sees the employees and themselves.
   const employees = people.filter((p) => p.role === "employee" || user.role === "superadmin" || p.username === user.username).map((p) => ({ username: p.username, label: p.fullName ? `${p.fullName} (${p.username})` : p.username }));
-  const softwareEmployees = employees.filter((e) => !marketingSet.has(e.username));
-  const marketingEmployees = employees.filter((e) => marketingSet.has(e.username));
+  const softwareEmployees = employees.filter((e) => !marketingSet.has(e.username) || others.has(e.username));
+  const marketingEmployees = employees.filter((e) => marketingSet.has(e.username) || others.has(e.username));
   const poolFor = (department: Department) => (department === "marketing" ? marketingEmployees : softwareEmployees);
-  const mixedPool = employees.map((e) => ({ ...e, label: `${e.label} · ${marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
+  const mixedPool = employees.map((e) => ({ ...e, label: `${e.label} · ${others.has(e.username) ? "Other" : marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
   const type = project.type as ProjectType;
   const editShell = canEditProjectShell(user.role, type);
   const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type, d));
   const isEmployee = user.role === "employee";
   // The Project Manager works with the software part and Marketing with the marketing part; the Super Admin sees both.
   const sees = (d: Department) => isEmployee || user.role === "superadmin" || lanes.includes(d);
-  const shownMilestones = isEmployee || fromWork ? milestones.filter((m) => employeeOnMilestone(user.username, { assignees: m.assignees, department: m.department }, project)) : milestones.filter((m) => sees(m.department as Department));
+  const allowedMilestones = isEmployee || fromWork ? milestones.filter((m) => employeeOnMilestone(user.username, { assignees: m.assignees, department: m.department }, project)) : milestones.filter((m) => sees(m.department as Department));
+  // A task opened from My tasks (ms=<milestone>) shows only its own milestone; any other value shows them all.
+  const focusId = fromWork ? param(sp, "ms") : "";
+  const focused = focusId ? allowedMilestones.filter((m) => String(m._id) === focusId) : [];
+  const shownMilestones = focused.length > 0 ? focused : allowedMilestones;
 
-  const shownStatus = statusFor(user.role, project);
+  const goneIds = new Set(hidden.milestones.map(String));
+  const shownStatus = visibleStatus(user.role, project, milestones, allMilestones.some((m) => goneIds.has(String(m._id))));
 
   return (
     <>
       <ProjectSeen code={project.code} />
-      {fromWork && <Link prefetch={false} href="/my-work" className="mb-3 inline-block text-sm font-semibold text-brand-700 hover:underline">← Back to My work</Link>}
+      {focused.length > 0 && allowedMilestones.length > focused.length && <Link prefetch={false} href={`/projects/${project.code}?work=1`} className="mb-3 ml-4 inline-block text-sm font-semibold text-brand-700 hover:underline">Show all milestones</Link>}
       <PageHeader title={project.name} subtitle={`${project.code} · ${project.clientName} · ${type}`}>
         <div className="flex items-center gap-2">
           <Badge tone={shownStatus === "completed" ? "success" : shownStatus === "on-hold" ? "warning" : "info"}>{PROJECT_STATUS[shownStatus as keyof typeof PROJECT_STATUS]}</Badge>

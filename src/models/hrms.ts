@@ -2,7 +2,7 @@ import mongoose, { type InferSchemaType, type Model } from "mongoose";
 import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, EMPLOYMENT_STATUSES, LEAVE_TYPES, WORK_TYPES } from "@/lib/hrms";
 
 const department = new mongoose.Schema(
-  { name: { type: String, required: true, trim: true }, role: { type: String, enum: ["pm", "marketing", "sales"], required: true } },
+  { name: { type: String, required: true, trim: true }, role: { type: String, enum: ["pm", "marketing", "sales", "other"], required: true } },
   { timestamps: true }
 );
 department.index({ name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });

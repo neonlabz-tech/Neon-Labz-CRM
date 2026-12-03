@@ -10,7 +10,7 @@ const optionalId = z.string().optional();
 export const departmentSchema = z.object({
   id: optionalId,
   name: z.string().trim().min(1, "Enter the department name.").max(80),
-  role: z.enum(["pm", "marketing", "sales"], "Choose how the admin of this department signs in."),
+  role: z.enum(["pm", "marketing", "sales", "other"], "Choose how the admin of this department signs in."),
 });
 
 export const employeeSchema = z
