@@ -1,7 +1,7 @@
 import "server-only";
 import mongoose, { isValidObjectId } from "mongoose";
 import { connectDb } from "./db";
-import { nextMilestoneStatus, type MilestoneStatus, type TaskStatus } from "./projects";
+import { nextMilestoneStatus, statusFor, visibleStatus, type MilestoneStatus, type TaskStatus } from "./projects";
 import { USERNAME_PATTERN, type Role } from "./permissions";
 import { Client } from "@/models/client";
 import { Department, Employee } from "@/models/hrms";
@@ -39,7 +39,7 @@ export async function historyClientCodes(): Promise<string[]> {
 }
 
 /** Which projects a person may see. Employees only see work they are assigned to. */
-async function ownOnlyClientCodes(): Promise<string[]> {
+export async function ownOnlyClientCodes(): Promise<string[]> {
   await connectDb();
   return Client.distinct("code", { ownOnly: true });
 }
@@ -99,12 +99,26 @@ export async function validEmployeeCodes(codes: string[], by?: Pick<SessionUser,
   return rows.filter((r) => r.role === "employee" || by?.role === "superadmin" || r.username === by?.username).map((r) => r.username);
 }
 
-/** Everyone work can be assigned to: employees first, then Project Managers, then Marketing heads. */
-export async function activeEmployees() {
+/** Logins in a department of the "Other" kind (no admin). Only the Super Admin manages their work, so everyone else never sees them. */
+export async function otherUsernames(): Promise<Set<string>> {
+  await connectDb();
+  const departments = await Department.find({ role: "other" }).select("_id").lean();
+  const rows = departments.length ? await Employee.find({ department: { $in: departments.map((d) => d._id) } }).select("username").lean() : [];
+  return new Set(rows.map((r) => r.username));
+}
+
+/**
+ * Everyone work can be assigned to: employees first, then Project Managers, then Marketing heads.
+ * Pass the viewer's role so a Project Manager or Marketing head does not get the "Other" team in their lists; the Super Admin, and calls without a viewer, get everyone.
+ */
+export async function activeEmployees(viewer?: Role) {
   await connectDb();
   const rows = await User.find({ role: { $in: ASSIGNABLE_ROLES }, active: true }).select("username fullName role").sort({ username: 1 }).lean();
   const rank = (role: string) => (ASSIGNABLE_ROLES as string[]).indexOf(role);
-  return rows.sort((a, b) => rank(a.role) - rank(b.role) || a.username.localeCompare(b.username));
+  const sorted = rows.sort((a, b) => rank(a.role) - rank(b.role) || a.username.localeCompare(b.username));
+  if (!viewer || viewer === "superadmin") return sorted;
+  const hidden = await otherUsernames();
+  return hidden.size ? sorted.filter((p) => !hidden.has(p.username)) : sorted;
 }
 
 /** An employee works on a milestone when it names them, or names nobody and they are on that team. */
@@ -162,4 +176,44 @@ export async function marketingUsernames(): Promise<Set<string>> {
   const rows = departments.length ? await Employee.find({ department: { $in: departments.map((d) => d._id) } }).select("username").lean() : [];
   const heads = await User.find({ role: "marketing" }).select("username").lean();
   return new Set([...rows.map((r) => r.username), ...heads.map((h) => h.username)]);
+}
+
+/** What a Project Manager or Marketing head must not see: the Other team's logins, and the milestones that belong only to them. */
+export type HiddenWork = { people: string[]; milestones: mongoose.Types.ObjectId[] };
+const NOTHING_HIDDEN: HiddenWork = { people: [], milestones: [] };
+
+/** The Other team's work to leave out for this role. Empty for everyone but a Project Manager or Marketing head, so the Super Admin sees it all. */
+export async function hiddenWorkFor(role: Role): Promise<HiddenWork> {
+  if (role !== "pm" && role !== "marketing") return NOTHING_HIDDEN;
+  const people = [...(await otherUsernames())];
+  if (!people.length) return NOTHING_HIDDEN;
+  const touched = await Milestone.find({ assignees: { $in: people } }).select("_id assignees").lean();
+  const milestones = touched.filter((m) => m.assignees.every((a) => people.includes(a))).map((m) => m._id as mongoose.Types.ObjectId);
+  return { people, milestones };
+}
+
+/** Leaves the Other team out of a project's milestones and tasks: their tasks and their own milestones go, and their names are taken off a milestone shared with others. */
+export function withoutHiddenWork<M extends { _id: unknown; assignees: string[] }, T extends { milestoneId: unknown; assigneeCode?: string | null }>(hidden: HiddenWork, milestones: M[], tasks: T[]): { milestones: M[]; tasks: T[] } {
+  if (!hidden.people.length) return { milestones, tasks };
+  const gone = new Set(hidden.milestones.map(String));
+  return {
+    milestones: milestones.filter((m) => !gone.has(String(m._id))).map((m) => (m.assignees.some((a) => hidden.people.includes(a)) ? { ...m, assignees: m.assignees.filter((a) => !hidden.people.includes(a)) } : m)),
+    tasks: tasks.filter((t) => !gone.has(String(t.milestoneId)) && !(t.assigneeCode && hidden.people.includes(t.assigneeCode))),
+  };
+}
+
+/** The status of each project as this role sees it, with the Other team's milestones left out. Without hidden work it is simply the stored status. */
+export async function visibleStatuses<P extends { _id: mongoose.Types.ObjectId; status: string; type: string; softwareStatus?: string | null; marketingStatus?: string | null }>(role: Role, projects: P[], hidden: HiddenWork): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!projects.length || !hidden.milestones.length) {
+    for (const p of projects) out.set(String(p._id), statusFor(role, p));
+    return out;
+  }
+  const rows = await Milestone.find({ projectId: { $in: projects.map((p) => p._id) } }).select("projectId department status").lean();
+  const gone = new Set(hidden.milestones.map(String));
+  for (const p of projects) {
+    const all = rows.filter((m) => String(m.projectId) === String(p._id));
+    out.set(String(p._id), visibleStatus(role, p, all.filter((m) => !gone.has(String(m._id))), all.some((m) => gone.has(String(m._id)))));
+  }
+  return out;
 }

@@ -3,7 +3,7 @@ import { connectDb } from "@/lib/db";
 import { dateIn, periodNote, timeIn } from "@/lib/dashboard";
 import { todayISO } from "@/lib/dates";
 import { MONTHS, readPeriod } from "@/lib/finance";
-import { historyClientCodes, historyProjectCodes, visibleProjectFilter } from "@/lib/project-access";
+import { hiddenWorkFor, historyClientCodes, historyProjectCodes, visibleProjectFilter, visibleStatuses } from "@/lib/project-access";
 import { PROJECT_STATUS, statusFor } from "@/lib/projects";
 import type { SearchParams } from "@/lib/pagination";
 import { Issue } from "@/models/issue";
@@ -18,7 +18,7 @@ export async function MarketingDashboard({ username, sp }: { username: string; s
   const { year, month, prefix } = readPeriod(sp, todayISO());
   await connectDb();
   // Projects in History (and clients whose projects are all in History) stay out of these numbers. These three do not depend on each other, so they run together.
-  const [visible, hiddenClients, hiddenProjects] = await Promise.all([visibleProjectFilter({ role: "marketing", username }), historyClientCodes(), historyProjectCodes()]);
+  const [visible, hiddenClients, hiddenProjects, hiddenWork] = await Promise.all([visibleProjectFilter({ role: "marketing", username }), historyClientCodes(), historyProjectCodes(), hiddenWorkFor("marketing")]);
   const projectMatch = { ...visible, archived: false, ...dateIn(prefix, "startDate", "dueDate") };
   const range = { ...dateIn(prefix, "startDate", "endDate"), clientCode: { $nin: hiddenClients } };
   const [ids, docs, plans, reports, issues] = await Promise.all([
@@ -30,9 +30,10 @@ export async function MarketingDashboard({ username, sp }: { username: string; s
   ]);
   // The marketing part decides what counts as completed here.
   const byStatus: Record<string, number> = {};
-  for (const p of ids) byStatus[statusFor("marketing", p)] = (byStatus[statusFor("marketing", p)] ?? 0) + 1;
+  const shown = await visibleStatuses("marketing", ids, hiddenWork);
+  for (const p of ids) { const s = shown.get(String(p._id)) ?? statusFor("marketing", p); byStatus[s] = (byStatus[s] ?? 0) + 1; }
   const taskTime = timeIn(prefix);
-  const taskMatch = { projectId: { $in: ids.map((p) => p._id) }, department: "marketing" as const, ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: taskTime }] } : {}) };
+  const taskMatch = { projectId: { $in: ids.map((p) => p._id) }, department: "marketing" as const, ...(hiddenWork.people.length ? { assigneeCode: { $nin: hiddenWork.people }, milestoneId: { $nin: hiddenWork.milestones } } : {}), ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: taskTime }] } : {}) };
   const [tasks, working] = await Promise.all([Task.countDocuments(taskMatch), Task.countDocuments({ ...taskMatch, status: "in-progress" })]);
   return (
     <>

@@ -14,7 +14,7 @@ import { connectDb } from "@/lib/db";
 import { hoursLabel, todayISO } from "@/lib/dates";
 import { keepOwn, ownView } from "@/lib/own";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
-import { accountFilter, activeEmployees, isMarketingAccount, marketingUsernames, visibleProjectFilter } from "@/lib/project-access";
+import { accountFilter, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
 import { canManageDepartment, TASK_STATUS, type Department, type ProjectType } from "@/lib/projects";
 import { richToHtml } from "@/lib/rich-text";
 import { formatDay } from "@/lib/utils";
@@ -42,11 +42,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const today = todayISO();
 
   await connectDb();
-  const [projects, accounts, people, marketingSet] = await Promise.all([
-    Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm)] : [])] }).select("code name type").lean(),
+  const [projects, accounts, people, marketingSet, others, hidden] = await Promise.all([
+    Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])] }).select("code name type").lean(),
     admin && !own ? User.find({ role: { $in: ["pm", "marketing"] } }).select("username fullName").sort({ username: 1 }).lean() : [],
-    activeEmployees(),
+    activeEmployees(user.role),
     marketingUsernames(),
+    user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
+    // A Project Manager or Marketing head never sees the Other team's work.
+    hiddenWorkFor(user.role),
   ]);
   // The Assigned filter lists the people of the part the signed-in person runs; the Super Admin sees everyone.
   const assignable = people
@@ -61,6 +64,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     { projectId: { $in: projects.map((p) => p._id) } },
     ...(user.role === "pm" ? [{ department: "software" }] : user.role === "marketing" ? [{ department: "marketing" }] : []),
     ...(admin && pm ? [{ department: isMarketingAccount(pm) ? "marketing" : "software" }] : []),
+    ...(hidden.people.length ? [{ assigneeCode: { $nin: hidden.people } }, { milestoneId: { $nin: hidden.milestones } }] : []),
     ...(assigned ? [{ assigneeCode: assigned }] : []),
     ...(status in TASK_STATUS ? [{ status }] : []),
     ...(overdueOnly ? [{ status: { $in: ["not-started", "in-progress"] }, dueDate: { $ne: "", $lt: today } }] : []),
@@ -75,7 +79,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const milestoneTitle = new Map(milestones.map((m) => [String(m._id), m.title]));
   const milestoneById = new Map(milestones.map((m) => [String(m._id), m]));
   // Edit and delete are for the people who run that part of the project: the Project Manager, Marketing head and Super Admin.
-  const pool = (department: string) => people.filter((e) => e.role === "employee" || admin || e.username === user.username).filter((e) => marketingSet.has(e.username) === (department === "marketing")).map((e) => ({ username: e.username, label: e.fullName ? `${e.fullName} (${e.username})` : e.username }));
+  const pool = (department: string) => people.filter((e) => e.role === "employee" || admin || e.username === user.username).filter((e) => others.has(e.username) || marketingSet.has(e.username) === (department === "marketing")).map((e) => ({ username: e.username, label: e.fullName ? `${e.fullName} (${e.username})` : e.username }));
   const keep = { ...keepOwn(own), ...(pm ? { pm } : {}) };
 
   // Add a task from here: pick the project, then the milestone and person. Only the parts the person runs are offered.
@@ -84,19 +88,20 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     const list = await Project.find({ archived: false, ...(await visibleProjectFilter(user)) }).select("code name type").sort({ name: 1 }).limit(300).lean();
     const parts = (type: string) => (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type as ProjectType, d));
     const manageable = list.filter((p) => parts(p.type).length > 0);
-    const [ms, people, marketingSet] = await Promise.all([
+    const [ms, people, marketingSet, otherSet] = await Promise.all([
       Milestone.find({ projectId: { $in: manageable.map((p) => p._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
-      activeEmployees(),
+      activeEmployees(user.role),
       marketingUsernames(),
+      user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
     ]);
     const typeOf = new Map(manageable.map((p) => [String(p._id), p]));
     const milestones: Record<string, { id: string; title: string; department: "software" | "marketing"; finished: boolean; assignees: string[]; startDate: string; dueDate: string }[]> = {};
-    for (const m of ms) {
+    for (const m of withoutHiddenWork(hidden, ms, []).milestones) {
       const project = typeOf.get(String(m.projectId));
       if (!project || !parts(project.type).includes(m.department as Department)) continue;
       (milestones[project.code] ??= []).push({ id: String(m._id), title: m.title, department: m.department as Department, finished: m.status === "done", assignees: m.assignees, startDate: m.startDate ?? "", dueDate: m.dueDate ?? "" });
     }
-    const employees = people.filter((e) => e.role === "employee" || admin || e.username === user.username).map((e) => ({ username: e.username, label: e.fullName ? `${e.fullName} (${e.username})` : e.username, marketing: marketingSet.has(e.username) }));
+    const employees = people.filter((e) => e.role === "employee" || admin || e.username === user.username).map((e) => ({ username: e.username, label: e.fullName ? `${e.fullName} (${e.username})` : e.username, marketing: marketingSet.has(e.username), any: otherSet.has(e.username) }));
     return <TaskAddForm projects={manageable.map((p) => ({ code: p.code, name: p.name }))} milestones={milestones} employees={employees} />;
   })() : null;
   const base = `/tasks${new URLSearchParams(keep).toString() ? `?${new URLSearchParams(keep).toString()}` : ""}`;

@@ -4,7 +4,7 @@ import { dateIn, group, periodNote, timeIn } from "@/lib/dashboard";
 import { todayISO } from "@/lib/dates";
 import { MONTHS, readPeriod } from "@/lib/finance";
 import { ISSUE_PRIORITIES } from "@/lib/issues";
-import { historyProjectCodes, visibleProjectFilter } from "@/lib/project-access";
+import { hiddenWorkFor, historyProjectCodes, visibleProjectFilter, visibleStatuses } from "@/lib/project-access";
 import { PRIORITY, PROJECT_STATUS, statusFor } from "@/lib/projects";
 import type { SearchParams } from "@/lib/pagination";
 import { Client } from "@/models/client";
@@ -19,7 +19,7 @@ export async function PmDashboard({ username, sp }: { username: string; sp: Sear
   const { year, month, prefix } = readPeriod(sp, todayISO());
   await connectDb();
   // The two lookups do not depend on each other, so they run together.
-  const [visible, hiddenCodes] = await Promise.all([visibleProjectFilter({ role: "pm", username }), historyProjectCodes()]);
+  const [visible, hiddenCodes, hiddenWork] = await Promise.all([visibleProjectFilter({ role: "pm", username }), historyProjectCodes(), hiddenWorkFor("pm")]);
   const projectMatch = { ...visible, archived: false, ...dateIn(prefix, "startDate", "dueDate") };
   const taskTime = timeIn(prefix);
   // Issues and reports of projects in History stay out of these numbers.
@@ -38,8 +38,9 @@ export async function PmDashboard({ username, sp }: { username: string; sp: Sear
   ]);
   // The software part decides what counts as completed here.
   const status: Record<string, number> = {};
-  for (const p of ids) status[statusFor("pm", p)] = (status[statusFor("pm", p)] ?? 0) + 1;
-  const taskMatch = { projectId: { $in: ids.map((p) => p._id) }, department: "software" as const, ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: taskTime }] } : {}) };
+  const shown = await visibleStatuses("pm", ids, hiddenWork);
+  for (const p of ids) { const s = shown.get(String(p._id)) ?? statusFor("pm", p); status[s] = (status[s] ?? 0) + 1; }
+  const taskMatch = { projectId: { $in: ids.map((p) => p._id) }, department: "software" as const, ...(hiddenWork.people.length ? { assigneeCode: { $nin: hiddenWork.people }, milestoneId: { $nin: hiddenWork.milestones } } : {}), ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: taskTime }] } : {}) };
   const byPriority = await Task.aggregate<{ _id: string; n: number }>(group("priority", taskMatch));
   const tasks = byPriority.reduce((sum, row) => sum + row.n, 0);
   const issues = byIssue.reduce((sum, row) => sum + row.n, 0);

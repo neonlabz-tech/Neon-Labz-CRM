@@ -8,7 +8,7 @@ import { addDays, ISO_DATE, todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { param, type SearchParams } from "@/lib/pagination";
 import { activeEmployees, marketingUsernames } from "@/lib/project-access";
-import { applyCompanyWork, NON_APPROVED, overdueDaysOf, scoreFor } from "@/lib/productivity";
+import { applyCompanyWork, doneCount, NON_APPROVED, overdueDaysOf, placeRanks, podiumMin, scoreFor } from "@/lib/productivity";
 import { TASK_STATUS } from "@/lib/projects";
 import { companyGoals } from "@/lib/sales-targets";
 import { companyWork } from "@/lib/company-bonus";
@@ -50,6 +50,8 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
     const days = RANGES.find(([id]) => id === range)?.[2] ?? 7;
     from = addDays(today, -(days - 1));
   }
+  // The length of the window asked for, before the score start date shortens it: the 25 finished tasks for the top 3 are measured against this.
+  const windowDays = Math.max(1, Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86400000) + 1);
   // Nothing before the score start date counts, so the period begins on that day.
   const [first, firstTime] = await Promise.all([scoreStartDate(), scoreStartTime()]);
   if (first && from < first) from = first;
@@ -81,6 +83,9 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
       { status: { $in: OPEN }, dueDate: { $ne: "", $lt: today, ...(first ? { $gte: first } : {}) } },
     ],
   }).select("code title projectId assigneeCode status dueDate createdAt completedAt doneAt").sort({ dueDate: 1 }).lean() : [];
+  // Tasks still to do or in progress right now, whenever they were given.
+  const openNow = taskPeople.length ? await Task.aggregate<{ _id: string; n: number }>([{ $match: { assigneeCode: { $in: taskPeople }, status: { $in: OPEN } } }, { $group: { _id: "$assigneeCode", n: { $sum: 1 } } }]) : [];
+  const pendingOf = new Map(openNow.map((r) => [r._id, r.n]));
   const projects = await Project.find({ _id: { $in: [...new Set(tasks.map((t) => String(t.projectId)))] } }).select("name code").lean();
   const projectOf = new Map(projects.map((p) => [String(p._id), p]));
   // Sales: clients a salesperson converted in the period (a client is created when a lead converts).
@@ -137,7 +142,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
   // Best score first; then more finished or converted, then fewer days of leave, then name.
   const ranked = scored.filter((r) => r.score !== null).sort((a, b) => (b.score as number) - (a.score as number) || b.completed + b.converted - (a.completed + a.converted) || a.leave - b.leave || byName(a, b));
   const unranked = scored.filter((r) => r.score === null).sort(byName);
-  const table: RankRow[] = [...ranked.map((r, i) => ({ ...r, rank: i + 1 as number | null })), ...unranked.map((r) => ({ ...r, rank: null as number | null }))].map((r) => ({ ...r, items: lists.get(r.username) ?? [] }));
+  const table: RankRow[] = [...placeRanks(ranked, windowDays).map((r) => ({ ...r, rank: r.rank as number | null })), ...unranked.map((r) => ({ ...r, rank: null as number | null }))].map((r) => ({ ...r, items: lists.get(r.username) ?? [], pending: pendingOf.get(r.username) ?? 0, done: doneCount(r), podiumMin: podiumMin(windowDays) }));
 
   const inView: ChartTeam[] = team === "all" ? ["software", "marketing", "sales"] : [team as ChartTeam];
   const averages = inView.map((t) => {
@@ -195,7 +200,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
         <>
           <ScoreChart averages={averages} people={ranked.map((r) => ({ name: r.name, team: r.team, score: r.score as number }))} />
           <RankTable rows={table} />
-          <p className="mt-3 text-xs text-muted">Score is out of 100. Software and Marketing: the share of the period&apos;s assigned tasks finished, minus 1 point for each day a task is overdue (3 days overdue costs 3 points, and it stops once the task is finished). Sales: clients converted ÷ the Monthly conversions target for the period (monthly target × days ÷ 30), up to 100. Each company task marked Done adds 1 point (the score never goes above 100), and a company task past its due date costs overdue days like any other task. Each day of non-approved leave takes 2 points off. Ties go to more finished or converted, then fewer leave days. Anyone with no task assigned in the period (Sales: no target set) is not ranked.</p>
+          <p className="mt-3 text-xs text-muted">Score is out of 100. Software and Marketing: the share of the period&apos;s assigned tasks finished, minus 1 point for each day a task is overdue (3 days overdue costs 3 points, and it stops once the task is finished). Sales: clients converted ÷ the Monthly conversions target for the period (monthly target × days ÷ 30), up to 100. Each company task marked Done adds 2 points (the score never goes above 100), and a company task past its due date costs overdue days like any other task. Each day of non-approved leave takes 2 points off. Ties go to more finished or converted, then fewer leave days. Anyone with no task assigned in the period (Sales: no target set) is not ranked.</p>
         </>
       )}
     </>

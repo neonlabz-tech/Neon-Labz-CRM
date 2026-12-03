@@ -70,3 +70,15 @@ export function stampTask(status: TaskStatus, previous: { completedAt?: Date | n
   if (status === "done") return { completedAt: previous.completedAt ?? now, doneAt: previous.doneAt ?? now };
   return { completedAt: null, doneAt: null };
 }
+
+/**
+ * The status a Project Manager or Marketing head sees once the Other team's milestones are left out: their part is Completed when every milestone they can still see is Done.
+ * Everyone else, and projects with nothing hidden, keep the stored status.
+ */
+export function visibleStatus(role: Role, project: { status: string; type: string; softwareStatus?: string | null; marketingStatus?: string | null }, milestones: { department: string; status: string }[], hasHidden: boolean): string {
+  const stored = statusFor(role, project);
+  if (!hasHidden || (stored !== "in-progress" && stored !== "completed")) return stored;
+  const part = role === "marketing" ? "marketing" : "software";
+  const mine = milestones.filter((m) => m.department === part);
+  return mine.length > 0 && mine.every((m) => m.status === "done") ? "completed" : "in-progress";
+}

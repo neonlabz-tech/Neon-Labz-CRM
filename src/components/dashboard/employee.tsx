@@ -11,8 +11,6 @@ import { Task } from "@/models/task";
 import { Badge } from "@/components/ui/badge";
 import { Bars, ChartGrid, Gauge, Hero, Kpis, MiniRing, Panel, PALETTE } from "./widgets";
 
-/** A working day is 9:00 to 17:00 less the lunch hour. */
-const DAY_HOURS = 7;
 const finished = (status: string) => status === "completed" || status === "waiting" || status === "done";
 const stamp = (task: { completedAt?: Date | null; doneAt?: Date | null }) => task.completedAt ?? task.doneAt ?? null;
 
@@ -33,7 +31,6 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
   const plan = await Task.find({ assigneeCode: username, projectId: { $nin: await historyProjectIds() }, status: { $in: ["not-started", "in-progress"] }, $or: [{ dueDate: { $ne: "", $lte: today } }, { status: "in-progress" }] })
     .select("title projectId status dueDate estimatedHours").sort({ dueDate: 1 }).limit(30).lean();
   const planProjects = new Map((await Project.find({ _id: { $in: [...new Set(plan.map((t) => String(t.projectId)))] } }).select("name").lean()).map((p) => [String(p._id), p.name]));
-  const planned = plan.reduce((sum, t) => sum + (t.estimatedHours || 0), 0);
   const unestimated = plan.filter((t) => !t.estimatedHours).length;
 
   const done = tasks.filter((t) => finished(t.status));
@@ -69,14 +66,11 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
         { label: "Assigned tasks", value: tasks.length },
         { label: TASK_STATUS["not-started"], value: count("not-started") },
         { label: TASK_STATUS["in-progress"], value: count("in-progress") },
-        { label: "Finished", value: done.length },
         { label: "Overdue", value: overdue.length },
       ]} />
-      <Panel title={`Today's plan · ${hoursLabel(planned)} of ${DAY_HOURS} hours`} empty={plan.length ? undefined : "Nothing is due today. Pick up your next task."}>
+      <Panel title="Today's plan" empty={plan.length ? undefined : "Nothing is due today. Pick up your next task."}>
         {plan.length > 0 && (
           <>
-            <div className="mb-3 h-2 overflow-hidden rounded-full bg-line"><div className={`h-full rounded-full ${planned > DAY_HOURS ? "bg-danger" : "bg-brand-500"}`} style={{ width: `${Math.min(100, (planned / DAY_HOURS) * 100)}%` }} /></div>
-            {planned > DAY_HOURS && <p className="mb-2 text-sm text-danger">This is {hoursLabel(planned - DAY_HOURS)} more than a working day. Tell your manager if it cannot all be done.</p>}
             {unestimated > 0 && <p className="mb-2 text-xs text-muted">{unestimated} task{unestimated === 1 ? " has" : "s have"} no estimated hours yet.</p>}
             <ul className="divide-y divide-line">
               {plan.map((task) => (
@@ -89,20 +83,23 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
           </>
         )}
       </Panel>
-      <Panel title="Overall task completion"><Gauge value={percent} label={`${done.length} of ${tasks.length} tasks finished`} /></Panel>
       <ChartGrid>
-        <Bars title="Tasks you finished" data={chart} empty="Nothing finished in this period yet." />
-        <Panel title="My projects" empty={projects.length ? undefined : "No milestone has been assigned to you yet."}>
-          {projects.length > 0 && projects.map((project) => {
-            const mine = tasks.filter((t) => String(t.projectId) === String(project._id));
-            const share = mine.length ? Math.round((mine.filter((t) => finished(t.status)).length / mine.length) * 100) : 0;
-            return <div key={String(project._id)} className="mb-3 flex items-center gap-3 text-sm"><MiniRing value={share} /><span className="min-w-0 flex-1"><strong className="block truncate">{project.name}</strong><span className="text-muted">{mine.filter((t) => finished(t.status)).length} of {mine.length} tasks</span></span></div>;
-          })}
-        </Panel>
+        <div className="flex flex-col [&>*]:mb-0 [&>*]:flex-1"><Panel title="Overall task completion"><Gauge value={percent} label={`${done.length} of ${tasks.length} tasks finished`} /></Panel></div>
+        <div className="flex flex-col [&>*]:mb-0 [&>*]:flex-1"><Bars title="Tasks you finished" data={chart} empty="Nothing finished in this period yet." /></div>
       </ChartGrid>
       <ChartGrid>
-        <Panel title="Due in the next 3 days" empty={soon.length ? undefined : "Nothing due in the next 3 days."}>{soon.length > 0 && <ul className="divide-y divide-line">{list(soon, "Soon", "brand")}</ul>}</Panel>
-        <Panel title="Overdue" empty={overdue.length ? undefined : "No overdue tasks."}>{overdue.length > 0 && <ul className="divide-y divide-line">{list(overdue, "Overdue", "danger")}</ul>}</Panel>
+        <div className="flex flex-col [&>*]:mb-0 [&>*]:flex-1"><Panel title="My projects" empty={projects.length ? undefined : "No milestone has been assigned to you yet."}>
+          {projects.length > 0 && (
+            <div className="max-h-80 overflow-y-auto pr-1">
+              {projects.map((project) => {
+                const mine = tasks.filter((t) => String(t.projectId) === String(project._id));
+                const share = mine.length ? Math.round((mine.filter((t) => finished(t.status)).length / mine.length) * 100) : 0;
+                return <div key={String(project._id)} className="mb-3 flex items-center gap-3 text-sm"><MiniRing value={share} /><span className="min-w-0 flex-1"><strong className="block truncate">{project.name}</strong><span className="text-muted">{mine.filter((t) => finished(t.status)).length} of {mine.length} tasks</span></span></div>;
+              })}
+            </div>
+          )}
+        </Panel></div>
+        <div className="flex flex-col [&>*]:mb-0 [&>*]:flex-1"><Panel title="Due in the next 3 days" empty={soon.length ? undefined : "Nothing due in the next 3 days."}>{soon.length > 0 && <ul className="divide-y divide-line">{list(soon, "Soon", "brand")}</ul>}</Panel></div>
       </ChartGrid>
     </>
   );
