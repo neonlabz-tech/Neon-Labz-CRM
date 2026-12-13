@@ -2,6 +2,7 @@
 
 import { Clock, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { celebrate } from "@/components/confetti";
 import { cn } from "@/lib/utils";
 
 export type ScoreDetail = {
@@ -36,6 +37,9 @@ const PLACE = [
   { label: "2nd" },
   { label: "3rd" },
 ];
+
+/** Shown over the confetti when 1st place is celebrated. */
+const FIRST_MESSAGE = "🎉 Wow! 1st place. Keep it until month end! 🏆";
 
 /** One emoji for each place: medals for the top 3, then a different one down to 10th, and one for everyone after. */
 const EMOJI = ["🥇", "🥈", "🥉", "🚀", "⭐", "👍", "💫", "✨", "🌟", "🎯"];
@@ -81,6 +85,18 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
 
+  // Confetti for 1st place: once a day when the page loads, and again whenever the chip is clicked.
+  const first = !d.unranked && d.rank === 1 && d.score > 0;
+  useEffect(() => {
+    if (!first) return;
+    const key = `neon-first-place-${new Date().toDateString()}`;
+    try { if (localStorage.getItem(key)) return; } catch { /* storage may be blocked: then it plays on every load */ }
+    const stop = celebrate(FIRST_MESSAGE);
+    // Remembered only once it has played, so reloading during the animation does not skip it.
+    const mark = setTimeout(() => { try { localStorage.setItem(key, "1"); } catch { /* ignore */ } }, 3000);
+    return () => { stop?.(); clearTimeout(mark); };
+  }, [first]);
+
   const place = !d.unranked && d.rank <= 3 ? PLACE[d.rank - 1] : null;
   // One look for every place: a soft purple, rounded box with a purple border.
   const tone = "border-[#8b5cf6] bg-[#faf7ff] text-[#2e1065] shadow-[0_4px_14px_rgba(139,92,246,0.18)]";
@@ -89,7 +105,7 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
     <div className="relative" ref={box}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setOpen((v) => !v); if (first) celebrate(FIRST_MESSAGE); }}
         aria-expanded={open}
         aria-haspopup="dialog"
         title={`Your score for the last ${d.days} days. Click for details.`}
@@ -100,6 +116,7 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
       </button>
       {open && (
         <div role="dialog" aria-label="Your score" className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-brand-200 bg-gradient-to-b from-brand-50 to-white p-4 shadow-xl">
+          {first && <p className="brand-gradient mb-3 rounded-xl px-3 py-2 text-center text-sm font-extrabold text-white">{FIRST_MESSAGE}</p>}
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700">Your score · last {d.days} days</p>
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted"><Clock className="h-3 w-3" />Every 15m</span>
@@ -122,11 +139,11 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
               <>
                 <div className="flex items-center justify-between text-sm font-bold text-ink">
                   <span className="inline-flex items-center gap-1.5"><Trophy className="h-4 w-4 text-brand-600" />Top 3 eligibility</span>
-                  <span className="text-brand-700">{place ? "In the top 3" : `${Math.min(d.done, d.podiumMin)} / ${d.podiumMin} tasks`}</span>
+                  {place && <span className="text-brand-700">In the top 3</span>}
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-brand-100"><div className="brand-gradient h-full rounded-full" style={{ width: `${place ? 100 : Math.min(100, Math.round((d.done / d.podiumMin) * 100))}%` }} /></div>
                 <p className="mt-2 text-xs text-brand-700">
-                  {place ? "You are in the top 3. Keep it up." : d.done < d.podiumMin ? `Finish ${d.podiumMin - d.done} more task${d.podiumMin - d.done === 1 ? "" : "s"} in ${d.days} days to qualify.` : gap === null ? "Top 3 will show once more people have a score." : `Top 3 starts at ${d.thirdScore}. You need ${gap} more point${gap === 1 ? "" : "s"}.`}
+                  {place ? "You are in the top 3. Keep it up." : d.done < d.podiumMin ? "Keep finishing your tasks to qualify." : gap === null ? "Top 3 will show once more people have a score." : `Top 3 starts at ${d.thirdScore}. You need ${gap} more point${gap === 1 ? "" : "s"}.`}
                 </p>
               </>
             )}
@@ -135,10 +152,7 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
             {d.team === "sales" ? (
               <Tile label="Clients converted" value={d.converted} />
             ) : (
-              <>
-                <Tile label="Tasks assigned" value={d.assigned} />
-                <Tile label="Tasks left" value={d.left} />
-              </>
+              <div className="col-span-2"><Tile label="Tasks left" value={d.left} /></div>
             )}
           </div>
           <p className="mb-1 mt-4 text-[11px] font-bold uppercase tracking-wide text-brand-600">Score modifiers</p>

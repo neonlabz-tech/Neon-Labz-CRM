@@ -27,9 +27,11 @@ function TrackerRow({ row, projectCode, assignees, types, onNewType, change }: {
   const [emojis, setEmojis] = useState(false);
   const saved = useRef(row.caption);
   // When a content type is renamed or deleted in the manage panel, rows showing it follow right away.
-  useEffect(() => {
+  const [lastChange, setLastChange] = useState(change);
+  if (lastChange !== change) {
+    setLastChange(change);
     if (change.seq && change.from) setValues((v) => (v.contentType === change.from ? { ...v, contentType: change.to } : v));
-  }, [change]);
+  }
   const area = useRef<HTMLTextAreaElement>(null);
 
   async function save(field: TrackField, value: string) {
@@ -189,7 +191,9 @@ export function TrackerTable({ projectCode, rows, assignees, types }: { projectC
   const router = useRouter();
   const [list, setList] = useState(types);
   const [manage, setManage] = useState(false);
-  useEffect(() => setList(types), [types]);
+  // A fresh list from the server replaces the local one (adjusted while rendering, not in an effect).
+  const [lastTypes, setLastTypes] = useState(types);
+  if (lastTypes !== types) { setLastTypes(types); setList(types); }
   const names = list.map((t) => t.name);
   const [change, setChange] = useState<TypeChange>({ seq: 0, from: "", to: "" });
   const addOption = (name: string, id: string) => setList((items) => (items.some((t) => t.name.toLowerCase() === name.toLowerCase()) ? items : [...items, { id, name, count: 0 }]));

@@ -66,6 +66,7 @@ export async function saveEmployeeAction(_: ActionState, formData: FormData): Pr
   if (id) {
     const existing = isId(id) ? await Employee.findById(id) : null;
     if (!existing) return fail("That employee was not found.");
+    if (admin.hr && existing.memberType === "admin" && password) return fail("Only the Super Admin can change an admin's password.");
     existing.set({ name: data.name, email: data.email, phone: data.phone, join: data.join, title, status: data.status, workType: data.workType });
     await existing.save();
     const login: Record<string, unknown> = { fullName: data.name, email: data.email, phone: data.phone, active: data.status === "Active" };
@@ -76,6 +77,7 @@ export async function saveEmployeeAction(_: ActionState, formData: FormData): Pr
     const department = isId(data.department) ? await Department.findById(data.department).select("role").lean() : null;
     if (!department) return dup("department", "Choose a department. Add the department before adding people.");
     if (department.role === "other" && data.memberType === "admin") return dup("memberType", "This department has no admin. Choose Team member.");
+    if (admin.hr && data.memberType === "admin") return dup("memberType", "Only the Super Admin can add an admin. Choose Team member.");
     const username = await createLogin(department.role !== "other" && data.memberType === "admin" ? department.role : "employee", data.name, password, { email: data.email, phone: data.phone });
     if (data.status !== "Active") await User.updateOne({ username }, { active: false });
     await Employee.create({ ...data, title, username });
@@ -91,6 +93,7 @@ export async function deleteEmployeeAction(id: string): Promise<ActionState> {
   await connectDb();
   const employee = isId(id) ? await Employee.findById(id) : null;
   if (!employee) return fail("That employee was not found.");
+  if (admin.hr && employee.memberType === "admin") return fail("Only the Super Admin can delete an admin.");
   if ((await Leave.exists({ employee: id })) || (await Payroll.exists({ employee: id }))) {
     return fail("This employee has leave or payroll records. Change their employment status to keep the history.");
   }

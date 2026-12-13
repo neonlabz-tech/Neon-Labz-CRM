@@ -71,7 +71,10 @@ export function ActionForm({ action, submit, children, toastOnSuccess = true, re
     const form = formRef.current;
     if (!form) return;
     if (state.ok) {
+      // Reacting to the result of the submitted action is what this effect is for, so the state updates below are intended.
+      /* eslint-disable react-hooks/set-state-in-effect */
       if (resetOnSuccess) { form.reset(); touched.current.clear(); setShown({}); setRound((n) => n + 1); }
+      /* eslint-enable react-hooks/set-state-in-effect */
       snapshot.current = serialize(form);
       setDirty?.(false);
       closeModal?.();

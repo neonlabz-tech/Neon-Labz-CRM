@@ -8,6 +8,7 @@ import { connectDb } from "@/lib/db";
 import { DEFAULT_CATEGORIES } from "@/lib/finance";
 import { done, fail, invalid } from "@/lib/form";
 import { commissionEarned, commissionPaid } from "@/lib/my-sales";
+import { can } from "@/lib/permissions";
 import { isId } from "@/lib/project-access";
 import { categorySchema, expenseSchema, payrollSchema, revenueSchema } from "@/schemas/finance";
 import { Expense, ExpenseCategory, Payroll, Revenue } from "@/models/finance";
@@ -18,7 +19,7 @@ import type { ActionState } from "@/types";
 const field = (name: string, message: string): ActionState => ({ ok: false, message, errors: { [name]: message } });
 
 export async function savePayrollAction(_: ActionState, formData: FormData): Promise<ActionState> {
-  const admin = await requireAction("finance.view");
+  const admin = await requireAction("payroll.manage");
   const parsed = payrollSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const { id, ...data } = parsed.data;
@@ -40,7 +41,7 @@ export async function savePayrollAction(_: ActionState, formData: FormData): Pro
 }
 
 export async function saveExpenseAction(_: ActionState, formData: FormData): Promise<ActionState> {
-  const admin = await requireAction("finance.view");
+  const admin = await requireAction("expenses.manage");
   const parsed = expenseSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const { id, ...data } = parsed.data;
@@ -48,10 +49,11 @@ export async function saveExpenseAction(_: ActionState, formData: FormData): Pro
   const custom = (await ExpenseCategory.find().select("name").lean()).map((c) => c.name);
   if (![...DEFAULT_CATEGORIES, ...custom].includes(data.category)) return field("category", "Choose a category.");
   if (id) {
-    const result = isId(id) ? await Expense.updateOne({ _id: id }, data) : { matchedCount: 0 };
+    // An HR login can only change the expenses they added themselves.
+    const result = isId(id) ? await Expense.updateOne({ _id: id, ...(can(admin.role, "finance.view") ? {} : { addedBy: admin.username }) }, data) : { matchedCount: 0 };
     if (!result.matchedCount) return fail("That expense was not found.");
   } else {
-    await Expense.create(data);
+    await Expense.create({ ...data, addedBy: admin.username });
   }
   await writeAudit(admin.username, id ? "finance.expense.updated" : "finance.expense.created", { category: data.category });
   revalidatePath("/finance", "layout");
@@ -59,9 +61,9 @@ export async function saveExpenseAction(_: ActionState, formData: FormData): Pro
 }
 
 export async function deleteExpenseAction(id: string): Promise<ActionState> {
-  const admin = await requireAction("finance.view");
+  const admin = await requireAction("expenses.manage");
   await connectDb();
-  const result = isId(id) ? await Expense.deleteOne({ _id: id }) : { deletedCount: 0 };
+  const result = isId(id) ? await Expense.deleteOne({ _id: id, ...(can(admin.role, "finance.view") ? {} : { addedBy: admin.username }) }) : { deletedCount: 0 };
   if (!result.deletedCount) return fail("That expense was not found.");
   await writeAudit(admin.username, "finance.expense.deleted", { id });
   revalidatePath("/finance", "layout");
@@ -112,7 +114,7 @@ export async function deleteRevenueAction(id: string): Promise<ActionState> {
 
 /** What a salesperson has earned in a month and what payroll already paid, so the payroll form can fill in the balance still due. */
 export async function earnedCommissionAction(username: string, month: string): Promise<{ applies: boolean; earned: number; paid: number; due: number; rate: number; sales: number }> {
-  await requireAction("finance.view");
+  await requireAction("payroll.manage");
   const login = String(username ?? "").toUpperCase();
   if (!/^SD_\d{3}$/.test(login) || !/^\d{4}-\d{2}$/.test(String(month ?? ""))) return { applies: false, earned: 0, paid: 0, due: 0, rate: 0, sales: 0 };
   await connectDb();

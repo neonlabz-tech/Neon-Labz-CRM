@@ -16,7 +16,9 @@ export function BellMenu({ unread, items }: { unread: number; items: Item[] }) {
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setSeen(new Set()); setAll(false); }, [unread]);
+  // When the server count changes, start again from it (adjusted while rendering, not in an effect).
+  const [lastUnread, setLastUnread] = useState(unread);
+  if (lastUnread !== unread) { setLastUnread(unread); setSeen(new Set()); setAll(false); }
 
   const isRead = (n: Item) => n.read || all || seen.has(n.id);
   const shown = all ? 0 : Math.max(0, unread - items.filter((n) => !n.read && seen.has(n.id)).length);

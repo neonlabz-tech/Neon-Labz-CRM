@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { Field, SelectField, TextareaField } from "@/components/ui/field";
@@ -63,9 +63,11 @@ function RowEditor({ rows, onChange, labelPlaceholder, valuePlaceholder, addText
   );
 }
 
+/** Unique keys for the rows and screenshots added in the form (only React uses them, they never show on the page). */
+let keySeq = 0;
+const nextKey = () => `s${(keySeq += 1)}`;
+
 export function ReportForm({ id, clients, values, platforms }: Props) {
-  const counter = useRef(0);
-  const nextKey = () => `s${(counter.current += 1)}`;
   const [active, setActive] = useState<string>(REPORT_PLATFORMS[0][0]);
   const [data, setData] = useState<Record<string, State>>(() => Object.fromEntries(REPORT_PLATFORMS.map(([key]) => [key, initial(key, platforms[key], nextKey)])));
   const [actions, setActions] = useState(values.nextActions.length ? values.nextActions : [""]);

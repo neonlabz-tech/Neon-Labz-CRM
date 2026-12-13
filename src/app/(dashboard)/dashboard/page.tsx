@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdminDashboard } from "@/components/dashboard/admin";
 import { EmployeeDashboard } from "@/components/dashboard/employee";
+import { HrOverview } from "@/components/dashboard/hr";
 import { MarketingDashboard } from "@/components/dashboard/marketing";
 import { PmDashboard } from "@/components/dashboard/pm";
 import { SalesDashboard } from "@/components/dashboard/sales";
@@ -49,7 +50,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     pm: <PmDashboard username={user.username} sp={sp} />,
     marketing: <MarketingDashboard username={user.username} sp={sp} />,
     sales: <SalesDashboard username={user.username} sp={sp} />,
-    employee: <EmployeeDashboard username={user.username} name={name} sp={sp} />,
+    // An HR login (HR_001) sees the HR overview first, then the normal employee dashboard.
+    employee: user.hr ? <><HrOverview /><EmployeeDashboard username={user.username} name={name} sp={sp} /></> : <EmployeeDashboard username={user.username} name={name} sp={sp} />,
   }[user.role];
   return (
     <>

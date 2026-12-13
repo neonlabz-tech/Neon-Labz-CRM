@@ -4,6 +4,7 @@ import { EmptyState, Stat } from "@/components/ui/card";
 import { ScoreStartForm } from "@/components/hrms/score-start-form";
 import { RankTable, type RankItem, type RankRow } from "@/components/hrms/rank-table";
 import { ScoreChart, type ChartTeam } from "@/components/hrms/score-chart";
+import { requireAction } from "@/lib/auth";
 import { addDays, ISO_DATE, todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { param, type SearchParams } from "@/lib/pagination";
@@ -30,6 +31,7 @@ const tone = (status: string): RankItem["tone"] => (status === "done" ? "success
 type Row = { username: string; name: string; team: ChartTeam; assigned: number; overdue: number; overdueDays: number; completed: number; converted: number; leave: number; nonApproved: number; bonus: number };
 
 export default async function HrmsProductivityPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requireAction("productivity.view");
   const sp = await searchParams;
   const today = todayISO();
   const asked = param(sp, "range");
@@ -200,7 +202,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
         <>
           <ScoreChart averages={averages} people={ranked.map((r) => ({ name: r.name, team: r.team, score: r.score as number }))} />
           <RankTable rows={table} />
-          <p className="mt-3 text-xs text-muted">Score is out of 100. Software and Marketing: the share of the period&apos;s assigned tasks finished, minus 1 point for each day a task is overdue (3 days overdue costs 3 points, and it stops once the task is finished). Sales: clients converted ÷ the Monthly conversions target for the period (monthly target × days ÷ 30), up to 100. Each company task marked Done adds 2 points (the score never goes above 100), and a company task past its due date costs overdue days like any other task. Each day of non-approved leave takes 2 points off. Ties go to more finished or converted, then fewer leave days. Anyone with no task assigned in the period (Sales: no target set) is not ranked.</p>
+          <p className="mt-3 text-xs text-muted">Score is out of 100. Software and Marketing: the share of the period&apos;s assigned tasks finished, scaled down when fewer than 25 tasks were finished (10 finished counts as 10 ÷ 25 of the share), minus 1 point for each day a task is overdue (3 days overdue costs 3 points, and it stops once the task is finished). Sales: clients converted ÷ the Monthly conversions target for the period (monthly target × days ÷ 30), up to 100. Each company task marked Done adds 2 points (the score never goes above 100), and a company task past its due date costs overdue days like any other task. Each day of non-approved leave takes 2 points off. Ties go to more finished or converted, then fewer leave days. Anyone with no task assigned in the period (Sales: no target set) is not ranked.</p>
         </>
       )}
     </>

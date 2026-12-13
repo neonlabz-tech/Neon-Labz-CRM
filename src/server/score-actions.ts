@@ -11,7 +11,7 @@ import type { ActionState } from "@/types";
 
 /** Super Admin: scores count only from this day on. Leave it empty to count everything again. */
 export async function saveScoreStartAction(_: ActionState, formData: FormData): Promise<ActionState> {
-  const admin = await requireAction("hrms.manage");
+  const admin = await requireAction("productivity.view");
   const startDate = String(formData.get("startDate") ?? "").trim();
   if (startDate && !ISO_DATE.test(startDate)) return fail("Choose a valid date.");
   const rawTime = String(formData.get("startTime") ?? "").trim();
