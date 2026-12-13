@@ -106,7 +106,7 @@ export default async function CompanyTasksPage() {
       </PageHeader>
       <ol className="mb-5 grid gap-1 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 shadow-sm">
   <li><span className="mr-2 font-bold">01.</span>Anyone can pick up any available tasks. Each person can take many tasks at a time.</li>
-  <li><span className="mr-2 font-bold">02.</span>Once completed, you have to click <strong>"Ready for Review"</strong>.</li>
+  <li><span className="mr-2 font-bold">02.</span>Once completed, you have to click <strong>&quot;Ready for Review&quot;</strong>.</li>
   <li><span className="mr-2 font-bold">03.</span>After review, once your task is marked as    <strong>Done</strong>. You will earn <span className="font-extrabold text-danger">2 points</span>.</li>
   <li><span className="mr-2 font-bold">04.</span>Only the best-performing participant who meets all requirements will be marked as Done.</li>
 </ol>

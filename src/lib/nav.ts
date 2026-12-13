@@ -140,7 +140,7 @@ const GROUPS: AreaGroup[] = [
     areas: [
       { title: "Clients", icon: "clients", tabs: [{ href: "/clients", label: "Clients", action: "clients.view" }] },
       { title: "Packages", icon: "packages", tabs: [{ href: "/packages", label: "Packages", action: "packages.view" }] },
-      { title: "Finance", icon: "finance", tabs: [{ href: "/finance", label: "Finance", action: "finance.view" }] },
+      { title: "Finance", icon: "finance", label: (role) => (role === "superadmin" ? "Finance" : "Payroll & expenses"), tabs: [{ href: "/finance", label: "Finance", action: "payroll.manage" }] },
     ],
   },
   {
@@ -148,7 +148,7 @@ const GROUPS: AreaGroup[] = [
     areas: [
       { title: "HRMS", icon: "hrms", tabs: [{ href: "/hrms", label: "HRMS", action: "hrms.manage" }] },
       { title: "People & logins", icon: "users", tabs: [{ href: "/users", label: "People & logins", action: "users.manage" }] },
-      { title: "Productivity", icon: "productivity", tabs: [{ href: "/hrms/productivity", label: "Productivity", action: "hrms.manage" }] },
+      { title: "Productivity", icon: "productivity", tabs: [{ href: "/hrms/productivity", label: "Productivity", action: "productivity.view" }] },
     ],
   },
   {
@@ -162,15 +162,15 @@ const GROUPS: AreaGroup[] = [
   { title: "Account", areas: [{ title: "Notifications", icon: "notifications", tabs: [{ href: "/notifications", label: "Notifications" }] }, { title: "My account", icon: "account", tabs: [{ href: "/account", label: "My account" }] }] },
 ];
 
-export function navFor(role: Role): NavGroup[] {
+export function navFor(role: Role, hr = false): NavGroup[] {
   return GROUPS.map((group) => ({
     title: group.title,
     items: group.areas.flatMap((area): NavItem[] => {
       if ((area.roles && !area.roles.includes(role)) || area.hideFor?.includes(role)) return [];
       const scope = area.scope ?? "";
-      const tabs = area.tabs.filter((tab) => !tab.action || can(role, tab.action)).map(({ href, label, scoped }) => ({ href, label, scoped: Boolean(scoped) }));
+      const tabs = area.tabs.filter((tab) => !tab.action || can(role, tab.action, hr)).map(({ href, label, scoped }) => ({ href, label, scoped: Boolean(scoped) }));
       const first = tabs[0];
-      if (!first || (area.action && !can(role, area.action))) return [];
+      if (!first || (area.action && !can(role, area.action, hr))) return [];
       const own = Boolean(area.own);
       const query = own ? "?own=1" : scope && first.scoped ? `?pm=${scope}` : "";
       return [{ href: `${first.href}${query}`, label: area.label?.(role) ?? area.title, icon: area.icon, own, scope, match: tabs.map((t) => t.href), tabs: tabs.length > 1 ? tabs : [] }];

@@ -1,5 +1,6 @@
 import { Banknote, Users } from "lucide-react";
 import { RevenueForm } from "@/components/finance/forms";
+import { requireAction } from "@/lib/auth";
 import { PeriodFilter } from "@/components/finance/period-filter";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, Stat } from "@/components/ui/card";
@@ -25,6 +26,7 @@ export const metadata = { title: "Finance · Revenue" };
 type Row = { _id: string; source: "manual" | "sales" | "sale"; salesPerson: string; date: string; description: string; amount: number };
 
 export default async function RevenuePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await requireAction("finance.view");
   const sp = await searchParams;
   const period = readPeriod(sp, todayISO());
   const { year, month, prefix, from, to } = period;

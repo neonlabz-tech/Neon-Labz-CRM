@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { passwordFields } from "@/lib/accounts";
 import { connectDb } from "@/lib/db";
@@ -46,6 +47,8 @@ export async function loginAction(_: ActionState, formData: FormData): Promise<A
   }
   if (!user.active) return fail("This account is switched off. Ask the Super Admin to turn it on.");
   await createSession(user.username, user.role);
+  // A short note for the browser that someone just signed in, so the festive effect can play once for this sign-in (it carries no data).
+  (await cookies()).set("neon_welcome", "1", { path: "/", maxAge: 3600, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
   await writeAudit(user.username, "login.ok");
   redirect(user.mustChangePassword ? "/change-password" : "/dashboard");
 }

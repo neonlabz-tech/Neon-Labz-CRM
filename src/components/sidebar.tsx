@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, Wallet, X } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
+import { LogoDecor } from "@/components/festive-decor";
 import { logoutAction } from "@/server/auth-actions";
 import { activeItem, type IconName, type NavGroup } from "@/lib/nav";
 
@@ -33,12 +34,13 @@ export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: P
 
   const panel = (compact: boolean) => (
     <div className="flex h-full flex-col gap-3 p-3">
-      <div className={cn("flex items-center", compact ? "justify-center" : "justify-between px-2 pb-3 pt-1")}>
+      <div className={cn("relative flex items-center", compact ? "justify-center" : "justify-between px-2 pb-3 pt-1")}>
         {compact ? (
           <Image src="/mark-white.png" alt="NeonLabz" width={24} height={24} priority className="h-6 w-6" />
         ) : (
           <Image src="/logo-white.png" alt="NeonLabz" width={222} height={24} priority className="h-5 w-auto min-w-0 max-w-[calc(100%-2.5rem)] object-contain object-left lg:max-w-full" />
         )}
+        <LogoDecor compact={compact} />
         <button onClick={() => setOpen(false)} className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 lg:hidden" aria-label="Close menu"><X className="h-5 w-5" /></button>
       </div>
 
@@ -93,9 +95,12 @@ export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: P
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-white/90 px-3 py-2.5 sm:px-4 backdrop-blur lg:hidden">
         <button onClick={() => setOpen(true)} className="shrink-0 rounded-lg p-2 hover:bg-brand-50" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
-        <Image src="/logo.png" alt="NeonLabz" width={120} height={30} className="h-[23px] w-auto min-w-0 shrink sm:h-7" />
+        <span className="relative flex min-w-0 shrink">
+          <Image src="/logo.png" alt="NeonLabz" width={120} height={30} className="h-[23px] w-auto min-w-0 shrink object-contain object-left sm:h-7" />
+          <LogoDecor compact={false} small />
+        </span>
         <div className="shrink-0">{bell}</div>
       </header>
 

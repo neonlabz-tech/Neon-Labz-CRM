@@ -11,11 +11,15 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 const PREFIX: Record<Role, string> = { superadmin: "SA", pm: "PM", marketing: "MD", sales: "SD", employee: "EMP" };
 
-export const USERNAME_PATTERN = /^(SA|PM|MD|SD|EMP)_\d{3}$/;
+export const USERNAME_PATTERN = /^(SA|PM|MD|SD|EMP|HR)_\d{3}$/;
+
+/** An HR login (HR_001) is a normal employee account that can also open the HRM pages and Payroll. */
+export const isHr = (username: string) => /^HR_\d{3}$/i.test(username.trim());
 
 export function roleFromUsername(username: string): Role | null {
   const value = username.trim().toUpperCase();
   if (!USERNAME_PATTERN.test(value)) return null;
+  if (value.startsWith("HR_")) return "employee";
   return ROLES.find((role) => value.startsWith(`${PREFIX[role]}_`)) ?? null;
 }
 
@@ -28,7 +32,13 @@ export const ACTIONS = {
   "audit.view": ["superadmin"],
   "reports.company": ["superadmin"],
   "finance.view": ["superadmin"],
+  /** Payroll only. An HR login gets this through HR_ACTIONS below. */
+  "payroll.manage": ["superadmin"],
+  /** Expenses: the Super Admin sees them all; an HR login (through HR_ACTIONS below) only adds and sees their own. */
+  "expenses.manage": ["superadmin"],
   "hrms.manage": ["superadmin"],
+  /** Everyone's productivity ranking (HRM > Productivity). The Super Admin only; an HR login does not get it. */
+  "productivity.view": ["superadmin"],
   "packages.manage": ["superadmin"],
   "packages.view": ["superadmin", "sales"],
   "own.view": ["superadmin"],
@@ -65,7 +75,11 @@ export const ACTIONS = {
 
 export type Action = keyof typeof ACTIONS;
 
-export function can(role: Role, action: Action): boolean {
+/** What an HR login (HR_001) can do on top of a normal employee. */
+const HR_ACTIONS: readonly Action[] = ["hrms.manage", "payroll.manage", "expenses.manage"];
+
+export function can(role: Role, action: Action, hr = false): boolean {
+  if (hr && role === "employee" && HR_ACTIONS.includes(action)) return true;
   return (ACTIONS[action] as readonly Role[]).includes(role);
 }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MyTaskTypes } from "@/components/projects/my-task-types";
 import { EmptyState, PageHeader } from "@/components/ui/card";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
@@ -45,6 +46,7 @@ export default async function MyProjectsPage() {
           ))}
         </div>
       )}
+      {user.role === "marketing" && <MyTaskTypes username={user.username} />}
     </>
   );
 }
