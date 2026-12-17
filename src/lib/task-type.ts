@@ -12,12 +12,15 @@ export const TASK_TYPES = [
   ["meetings", "Client meetings"],
   ["team", "Team task updates"],
   ["email", "Email marketing"],
+  ["social", "Social media & Accounts setups"],
   ["other", "Others"],
 ] as const satisfies readonly (readonly [string, string])[];
 
 export type TaskType = (typeof TASK_TYPES)[number][0];
 
 const RULES: [TaskType, RegExp][] = [
+  // Setting up a business account, page or profile, and social media work: one type.
+  ["social", /(account\s*(set ?up|creation|opening)|set ?up\s.*accounts?|(create|open|new)\s.*(account|page|profile)|(page|profile|business (suite|manager))\s*(set ?up|creation))/i],
   ["seo", /(\bseo\b|product (title|description)|meta (title|description)|keywords?\b|alt text|listing)/i],
   ["email", /(e-?mail|newsletter|mailchimp|mailer|\bedm\b|drip)/i],
   ["ads", /\b(ads?|campaigns?|boost(ed|ing)?|sponsored)\b/i],
@@ -25,7 +28,12 @@ const RULES: [TaskType, RegExp][] = [
   ["research", /(competitor|trend|research|benchmark|hashtag)/i],
   ["reports", /(report|analytics|insight|metrics?|traffic|performance)/i],
   ["meetings", /\b(meetings?|calls?|discussion|client visit)\b/i],
+  ["social", /(social[ -]?media|\bsocials?\b)/i],
   ["captions", /(caption|schedul|content|publish|post\b|posting|stor(y|ies))/i],
+  // Review cards (customer reviews and the like) are counted under Others, even when they name a platform or look like a design card.
+  ["other", /\breviews?\b/i],
+  // Work on a named platform that is not a caption or a scheduled post.
+  ["social", /(facebook|instagram|tiktok|linkedin|twitter|whatsapp|youtube|pinterest)/i],
   // Design and video cards made by other teams, which the marketer moves along (poster, video, carousel, upload ...).
   ["team", /(design|poster|video|carousel|reel|topic|upload|template|logo|banner|thumbnail)/i],
 ];
@@ -34,7 +42,8 @@ const RULES: [TaskType, RegExp][] = [
 /** The type to count a task under: the one picked on the task form, or else the one its title says. */
 export function typeOfTask(task: { title: string; taskType?: string | null }): TaskType {
   const picked = TASK_TYPES.find(([id]) => id === task.taskType)?.[0];
-  return picked ?? taskTypeOf(task.title);
+  // "Others" is the catch-all, so a title that clearly says what it is still gets its own type.
+  return picked && picked !== "other" ? picked : taskTypeOf(task.title);
 }
 
 function taskTypeOf(title: string): TaskType {

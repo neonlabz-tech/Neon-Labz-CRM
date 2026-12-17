@@ -1,7 +1,15 @@
-/** Office hours are 9:00 AM to 5:00 PM (Sri Lanka time), so work starts at 9:00. Arriving up to GRACE_MINUTES after that still counts as on time. */
+import { todayISO } from "./dates";
+
+/** Office hours are 9:00 AM to 5:30 PM (Sri Lanka time). Arriving up to GRACE_MINUTES after 9:00 (so until 9:30) is on time; after that is late. Leaving more than EARLY_GRACE_MINUTES before 5:30 is early. */
 export const WORK_START = "09:00";
-export const WORK_END = "17:00";
-export const GRACE_MINUTES = 10;
+export const WORK_END = "17:30";
+export const GRACE_MINUTES = 30;
+export const EARLY_GRACE_MINUTES = 10;
+
+/** The first day the hours above apply. Earlier days keep the old hours (9:00 AM to 5:00 PM, 10 minutes' grace), so past late and early records do not change. */
+export const NEW_HOURS_FROM = "2026-12-18";
+const OLD_HOURS = { start: "09:00", end: "17:00", lateGrace: 10, earlyGrace: 10 };
+export const hoursOn = (date: string) => (date >= NEW_HOURS_FROM ? { start: WORK_START, end: WORK_END, lateGrace: GRACE_MINUTES, earlyGrace: EARLY_GRACE_MINUTES } : OLD_HOURS);
 /** The people who press "Start my day". The Super Admin does not. */
 export const ATTENDANCE_ROLES = ["employee", "sales", "pm", "marketing"] as const;
 
@@ -25,8 +33,9 @@ export function clockMinutes(date: Date): number {
 export function dayResult(leave: LeaveSlot, startedAt: Date, endedAt: Date | null): { excused: string; late: number; early: number } {
   const timed = leave && leave.type !== NON_APPROVED_LEAVE && leave.fromTime && leave.toTime;
   if (leave && !timed) return { excused: leave.type, late: 0, early: 0 };
-  let start = toMinutes(WORK_START);
-  let end = toMinutes(WORK_END);
+  const hours = hoursOn(todayISO(startedAt));
+  let start = toMinutes(hours.start);
+  let end = toMinutes(hours.end);
   if (leave && leave.fromTime && leave.toTime) {
     const from = toMinutes(leave.fromTime);
     const to = toMinutes(leave.toTime);
@@ -42,11 +51,11 @@ export function isWeekend(iso: string): boolean {
   return day === 0 || day === 6;
 }
 
-/** Late means past the grace time. */
-export const isLate = (minutes: number): boolean => minutes > GRACE_MINUTES;
+/** Late means past the start time plus the grace time (9:30). */
+export const isLate = (minutes: number, date: string = todayISO()): boolean => minutes > hoursOn(date).lateGrace;
 
-/** Leaving more than the grace time before the work end is leaving early. */
-export const isEarly = (minutes: number): boolean => minutes > GRACE_MINUTES;
+/** Leaving more than EARLY_GRACE_MINUTES before the work end is leaving early. */
+export const isEarly = (minutes: number, date: string = todayISO()): boolean => minutes > hoursOn(date).earlyGrace;
 
 /** 392 becomes "6 hr 32 min", 49 becomes "49 min", 120 becomes "2 hr". */
 export function duration(minutes: number): string {

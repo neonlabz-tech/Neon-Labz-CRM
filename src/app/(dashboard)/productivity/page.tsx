@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertTriangle, BarChart3, ListChecks } from "lucide-react";
+import { CompanyThanks } from "@/components/company-thanks";
 import { StartDay } from "@/components/start-day";
 import { PageHeader } from "@/components/ui/card";
 import { requireAction } from "@/lib/auth";
@@ -141,7 +142,6 @@ export default async function ProductivityPage({ searchParams }: { searchParams:
   const counts = new Map(perSlot.map((r) => [r._id, r.n]));
   const series = slots.map((s) => ({ ...s, n: counts.get(s.key) ?? 0 }));
   const total = series.reduce((sum, s) => sum + s.n, 0);
-  const max = Math.max(1, ...series.map((s) => s.n));
   const all = status.reduce((sum, s) => sum + s.n, 0);
   const doing = status.find((s) => s._id === "in-progress")?.n ?? 0;
   const late = await lateTasksOf(user.username);
@@ -149,6 +149,7 @@ export default async function ProductivityPage({ searchParams }: { searchParams:
   return (
     <>
       <Suspense fallback={null}><StartDay username={user.username} /></Suspense>
+      <Suspense fallback={null}><CompanyThanks username={user.username} /></Suspense>
       <PageHeader title="Productivity" subtitle="How much work you have finished.">
         <div className="flex gap-1 rounded-xl bg-brand-50 p-1">
           {RANGES.map(([id, text]) => (

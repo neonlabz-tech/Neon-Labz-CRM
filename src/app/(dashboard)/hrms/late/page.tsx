@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
-import { clockTime, dayResult, duration, GRACE_MINUTES, isEarly, isLate, isWeekend, timeLabel, type LeaveSlot, WORK_END, WORK_START } from "@/lib/attendance";
+import { formatDay } from "@/lib/utils";
+import { clockTime, dayResult, duration, EARLY_GRACE_MINUTES, GRACE_MINUTES, NEW_HOURS_FROM, isEarly, isLate, isWeekend, timeLabel, type LeaveSlot, WORK_END, WORK_START } from "@/lib/attendance";
 import { connectDb } from "@/lib/db";
 import { todayISO } from "@/lib/dates";
 import { param, type SearchParams } from "@/lib/pagination";
@@ -50,14 +51,14 @@ export default async function LatePage({ searchParams }: { searchParams: Promise
     }
     row.started += 1;
     const day = dayResult(leaveOf.get(`${r.username}|${r.date}`) ?? null, r.checkedInAt, r.endedAt ?? null);
-    if (isLate(day.late)) {
+    if (isLate(day.late, r.date)) {
       row.lateDays += 1;
       row.lateMinutes += day.late;
       row.dates.push(`${r.date.slice(8)} (${clockTime(r.checkedInAt)})`);
     }
     // A past day that was started but never ended (today is still open). Nothing is taken off for it.
     if (!r.endedAt && r.date < todayISO() && !day.excused) row.notEnded.push(r.date.slice(8));
-    if (r.endedAt && isEarly(day.early)) {
+    if (r.endedAt && isEarly(day.early, r.date)) {
       row.earlyDays += 1;
       row.earlyDates.push(`${r.date.slice(8)} (${clockTime(r.endedAt)})`);
     }
@@ -67,7 +68,7 @@ export default async function LatePage({ searchParams }: { searchParams: Promise
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Work is {timeLabel(WORK_START)} to {timeLabel(WORK_END)}. {GRACE_MINUTES} minutes either side is fine. A day with leave is not counted late or early; a leave with hours moves the start or end.</p>
+        <p className="text-sm text-muted">Work is {timeLabel(WORK_START)} to {timeLabel(WORK_END)}. Starting more than {GRACE_MINUTES} minutes after the start is late; leaving more than {EARLY_GRACE_MINUTES} minutes before the end is early. A day with leave is not counted late or early; a leave with hours moves the start or end. These hours apply from {formatDay(NEW_HOURS_FROM)}; earlier days keep 9:00 AM to 5:00 PM with 10 minutes of grace.</p>
         <div className="flex items-center gap-1 rounded-xl bg-brand-50 p-1 text-sm font-semibold">
           <Link prefetch={false} href={`?month=${shift(month, -1)}`} className="rounded-lg px-3 py-1.5 text-muted hover:bg-white">‹</Link>
           <span className="px-2 text-brand-700">{label(month)}</span>

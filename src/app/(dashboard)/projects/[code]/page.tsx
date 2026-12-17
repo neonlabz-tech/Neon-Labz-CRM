@@ -35,7 +35,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const [allMilestones, allTasks, people, marketingSet, others, hidden] = await Promise.all([
     Milestone.find({ projectId: project._id }).sort({ createdAt: 1 }).lean(),
     Task.find({ projectId: project._id }).sort({ createdAt: -1 }).lean(),
-    activeEmployees(user.role),
+    activeEmployees(user.role, true),
     marketingUsernames(),
     user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
     // A Project Manager or Marketing head never sees the Other team's work.

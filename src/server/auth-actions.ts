@@ -1,15 +1,17 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { passwordFields } from "@/lib/accounts";
+import { timeLabel } from "@/lib/attendance";
+import { parseDevice } from "@/lib/device";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { writeAudit } from "@/lib/audit";
 import { sendMail } from "@/lib/mail";
 import {
-  createSession, destroySession, ensureSeed, getCurrentUser, requireUser, verifyPassword,
+  closedNow, createSession, OPENS, currentSessionId, destroySession, ensureSeed, getCurrentUser, requireUser, verifyPassword,
 } from "@/lib/auth";
 import { done, fail, invalid } from "@/lib/form";
 import { roleFromUsername } from "@/lib/permissions";
@@ -36,26 +38,33 @@ export async function loginAction(_: ActionState, formData: FormData): Promise<A
     return fail("Cannot reach the database. Check MONGODB_URI in .env.local and your internet connection.");
   }
   await ensureSeed();
+  const device = parseDevice((await headers()).get("user-agent") ?? "");
   const since = new Date(Date.now() - 15 * 60 * 1000);
   const failures = await Audit.countDocuments({ actor: username, action: "login.failed", createdAt: { $gt: since } });
   if (failures >= MAX_FAILED) return fail("Too many sign-in attempts. Try again in a few minutes.");
 
   const user = await User.findOne({ username }).select("+passwordHash username role active mustChangePassword").lean();
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    await writeAudit(username, "login.failed", { reason: user ? "password" : "unknown-user" });
+    await writeAudit(username, "login.failed", { reason: user ? "password" : "unknown-user", ...device });
     return fail("Username or password is incorrect.");
   }
   if (!user.active) return fail("This account is switched off. Ask the Super Admin to turn it on.");
-  await createSession(user.username, user.role);
+  const closed = closedNow(user.role);
+  if (closed) {
+    await writeAudit(user.username, "login.denied", { reason: closed === "weekend" ? "weekend" : "after-hours", ...device });
+    return fail(closed === "weekend" ? "Hey Buddy! Sign-in is not available on Saturday and Sunday. Please come back on Monday." : `Hey Buddy! Sign-in is not available right now. Please wait until ${timeLabel(OPENS)}.`);
+  }
+  const { sid, expiresAt } = await createSession(user.username, user.role);
   // A short note for the browser that someone just signed in, so the festive effect can play once for this sign-in (it carries no data).
   (await cookies()).set("neon_welcome", "1", { path: "/", maxAge: 3600, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
-  await writeAudit(user.username, "login.ok");
+  await writeAudit(user.username, "login.ok", { sid, expiresAt: expiresAt.toISOString(), ...device });
   redirect(user.mustChangePassword ? "/change-password" : "/dashboard");
 }
 
 export async function logoutAction() {
   const user = await getCurrentUser();
-  if (user) await writeAudit(user.username, "logout");
+  const sid = await currentSessionId();
+  if (user) await writeAudit(user.username, "logout", { sid, ...parseDevice((await headers()).get("user-agent") ?? "") });
   await destroySession();
   redirect("/login");
 }

@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { Card, EmptyState, PageHeader } from "@/components/ui/card";
+import { Card, PageHeader } from "@/components/ui/card";
 import { tableStyles } from "@/components/ui/data-table";
 import { AccountActions } from "@/components/users/account-actions";
 import { LeadToggle } from "@/components/users/lead-toggle";
@@ -13,7 +13,7 @@ import { User } from "@/models/user";
 
 export const metadata = { title: "People & logins" };
 
-type Account = { username: string; role: string; fullName?: string; active: boolean; teamLead?: boolean };
+type Account = { username: string; role: string; fullName?: string; active: boolean; teamLead?: boolean; leadDepartment?: string };
 
 function Group({ title, empty, children }: { title: string; empty?: string; children?: React.ReactNode }) {
   return (
@@ -45,7 +45,7 @@ function Row({ name, access, account, me }: { name: string; access: string; acco
       <td className="px-3 py-3"><code className="rounded bg-brand-50 px-2 py-1 font-semibold text-brand-700">{account.username}</code></td>
       <td className="px-3 py-3 tracking-widest text-muted" aria-label="Password hidden">••••••</td>
       <td className="px-3 py-3"><Badge tone={account.active ? "success" : "danger"}>{account.active ? "Active" : "Inactive"}</Badge></td>
-      <td className="px-3 py-3"><LeadToggle username={account.username} role={account.role} on={Boolean(account.teamLead)} /></td>
+      <td className="px-3 py-3"><LeadToggle username={account.username} role={account.role} value={account.teamLead ? (account.leadDepartment === "marketing" ? "marketing" : "software") : ""} /></td>
       <td className="px-5 py-3"><AccountActions username={account.username} active={account.active} self={account.username === me} /></td>
     </tr>
   );
@@ -55,7 +55,7 @@ export default async function UsersPage() {
   const admin = await requireAction("users.manage");
   await connectDb();
   const [accounts, departments, employees, requests] = await Promise.all([
-    User.find().select("username role fullName active teamLead").sort({ username: 1 }).limit(500).lean(),
+    User.find().select("username role fullName active teamLead leadDepartment").sort({ username: 1 }).limit(500).lean(),
     Department.find().select("name").sort({ name: 1 }).lean(),
     Employee.find().select("name username department memberType").sort({ name: 1 }).limit(500).lean(),
     PasswordReset.find({ purpose: "staff-request", status: "open", expiresAt: { $gt: new Date() } }).select("username createdAt").sort({ createdAt: -1 }).lean(),

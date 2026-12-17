@@ -12,7 +12,6 @@ export const INFO_FIELDS = [
   ["hours", "Business hours"], ["preferredContact", "Preferred way to contact"],
   ["primaryColor", "Main brand colour"], ["secondaryColors", "Other brand colours"], ["fonts", "Brand fonts"],
 ] as const;
-type InfoField = (typeof INFO_FIELDS)[number][0];
 
 export const REPORT_PLATFORMS = [
   ["facebook", "Facebook"], ["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"],

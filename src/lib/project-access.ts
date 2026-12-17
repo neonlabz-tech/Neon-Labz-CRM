@@ -158,6 +158,15 @@ export async function validEmployeeCodes(codes: string[], by?: Pick<SessionUser,
   return rows.filter((r) => r.role === "employee" || by?.role === "superadmin" || r.username === by?.username).map((r) => r.username);
 }
 
+/** Logins on the HR side: employees in an HR department and the HR_ logins. They run HR, not project work. */
+export async function hrUsernames(): Promise<Set<string>> {
+  await connectDb();
+  const departments = await Department.find({ role: "hr" }).select("_id").lean();
+  const rows = departments.length ? await Employee.find({ department: { $in: departments.map((d) => d._id) } }).select("username").lean() : [];
+  const logins = await User.find({ username: /^HR_\d{3}$/ }).select("username").lean();
+  return new Set([...rows.map((r) => r.username), ...logins.map((l) => l.username)]);
+}
+
 /** Logins in a department of the "Other" kind (no admin). Only the Super Admin manages their work, so everyone else never sees them. */
 export async function otherUsernames(): Promise<Set<string>> {
   await connectDb();
@@ -170,13 +179,14 @@ export async function otherUsernames(): Promise<Set<string>> {
  * Everyone work can be assigned to: employees first, then Project Managers, then Marketing heads.
  * Pass the viewer's role so a Project Manager or Marketing head does not get the "Other" team in their lists; the Super Admin, and calls without a viewer, get everyone.
  */
-export async function activeEmployees(viewer?: Role) {
+export async function activeEmployees(viewer?: Role, forWork = false) {
   await connectDb();
   const rows = await User.find({ role: { $in: ASSIGNABLE_ROLES }, active: true }).select("username fullName role").sort({ username: 1 }).lean();
   const rank = (role: string) => (ASSIGNABLE_ROLES as string[]).indexOf(role);
   const sorted = rows.sort((a, b) => rank(a.role) - rank(b.role) || a.username.localeCompare(b.username));
   if (!viewer || viewer === "superadmin") return sorted;
-  const hidden = await otherUsernames();
+  // Freelancers are for the Super Admin only. forWork (picking people for milestones and tasks) also leaves out HR people, who run HR rather than project work.
+  const hidden = new Set([...(await otherUsernames()), ...(forWork ? await hrUsernames() : [])]);
   return hidden.size ? sorted.filter((p) => !hidden.has(p.username)) : sorted;
 }
 

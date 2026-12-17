@@ -2,7 +2,7 @@
 
 import { Pencil, Settings2, Smile, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { tableStyles } from "@/components/ui/data-table";
 import { APPROVAL_STATUS, EMOJIS, NEW_TYPE, PUBLISH_STATUS, type TrackField } from "@/lib/content-tracker";
 import type { TrackRow } from "@/lib/content-tracker-data";
@@ -15,6 +15,18 @@ type TypeChange = { seq: number; from: string; to: string };
 type Values = Pick<TrackRow, "contentType" | "assignee" | "caption" | "approval" | "scheduleDate" | "publishStatus">;
 
 const control = "h-9 w-full rounded-lg border border-line bg-white px-2 text-xs text-ink hover:border-brand-300";
+/** Soft colours for the Content type and Assignee boxes. The same name always gets the same colour, so a type or a person is easy to spot down the list. */
+const PALETTE = [
+  "border-sky-300 bg-sky-50 text-sky-800",
+  "border-violet-300 bg-violet-50 text-violet-800",
+  "border-pink-300 bg-pink-50 text-pink-800",
+  "border-teal-300 bg-teal-50 text-teal-800",
+  "border-orange-300 bg-orange-50 text-orange-800",
+  "border-lime-400 bg-lime-50 text-lime-800",
+  "border-indigo-300 bg-indigo-50 text-indigo-800",
+  "border-rose-300 bg-rose-50 text-rose-800",
+] as const;
+const pastel = (name: string) => (name ? `font-semibold ${PALETTE[[...name.toLowerCase()].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % PALETTE.length]}` : "border-dashed border-brand-300 bg-brand-50/60 text-muted");
 const statusTone = (value: string) => (value === "Approved" ? "border-emerald-300 bg-emerald-50 font-semibold text-emerald-700" : "border-amber-300 bg-amber-50 font-semibold text-amber-700");
 
 /** One row. Every change is saved on its own as soon as it is made, and put back if the save fails. */
@@ -85,7 +97,7 @@ function TrackerRow({ row, projectCode, assignees, types, onNewType, change }: {
             <button type="button" onClick={() => setAdding(false)} className="h-9 rounded-lg border border-line px-2 text-xs">✕</button>
           </div>
         ) : (
-          <select aria-label="Content type" value={values.contentType} onChange={(e) => (e.target.value === NEW_TYPE ? setAdding(true) : void save("contentType", e.target.value))} className={control}>
+          <select aria-label="Content type" value={values.contentType} onChange={(e) => (e.target.value === NEW_TYPE ? setAdding(true) : void save("contentType", e.target.value))} className={cn(control, pastel(values.contentType))}>
             <option value="">Select type</option>
             {typeOptions.map((t) => <option key={t} value={t}>{t}</option>)}
             <option value={NEW_TYPE}>+ Add new type…</option>
@@ -95,7 +107,7 @@ function TrackerRow({ row, projectCode, assignees, types, onNewType, change }: {
       <td className={cn(tableStyles.td, "min-w-48 max-w-64 whitespace-normal")}>{row.topic || "—"}</td>
       <td className={tableStyles.td}>{row.postType || "—"}</td>
       <td className={cn(tableStyles.td, "min-w-44")}>
-        <select aria-label="Assignee" value={values.assignee} onChange={(e) => void save("assignee", e.target.value)} className={control}>
+        <select aria-label="Assignee" value={values.assignee} onChange={(e) => void save("assignee", e.target.value)} className={cn(control, pastel(values.assignee))}>
           <option value="">Unassigned</option>
           {assignees.map((a) => <option key={a.username} value={a.username}>{a.name} ({a.username})</option>)}
           {values.assignee && !assignees.some((a) => a.username === values.assignee) && <option value={values.assignee}>{values.assignee}</option>}

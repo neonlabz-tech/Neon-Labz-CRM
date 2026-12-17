@@ -106,7 +106,7 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
         if (department === "marketing" && !guestClient && ((start && !dateIsAllowed(start)) || !dateIsAllowed(due))) { bad(line, "marketing milestone dates cannot be before today."); continue; }
         people = await valid(peopleText);
         if (!peopleText.length || people.length !== peopleText.length) { bad(line, "milestone_people must be active login codes you may assign (for example EMP001 EMP002)."); continue; }
-        if (!user.lead && people.some((p) => !anyTeam.has(p) && marketingSet.has(p) !== (department === "marketing"))) { bad(line, `milestone_people must all be from the ${department} team.`); continue; }
+        if (people.some((p) => !anyTeam.has(p) && marketingSet.has(p) !== (department === "marketing"))) { bad(line, `milestone_people must all be from the ${department} team.`); continue; }
       }
       ms = { key, title: old ? old.title : title || key, start: old ? old.startDate : start, due: old ? old.dueDate : due, department, people, row: line, existingId: old ? String(old._id) : null };
       milestones.set(key, ms);

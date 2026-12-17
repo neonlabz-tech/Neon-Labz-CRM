@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { connectDb } from "@/lib/db";
 import { requireAction, verifyPassword } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
-import { done, fail, invalid } from "@/lib/form";
+import { done, fail } from "@/lib/form";
 import { passwordFields } from "@/lib/accounts";
 import { open } from "@/lib/secrets";
 import { roleFromUsername } from "@/lib/permissions";
@@ -71,14 +71,16 @@ export async function deleteUserAction(username: string): Promise<ActionState> {
   return done(`${username} was deleted.`);
 }
 
-/** The Super Admin makes an employee a team lead (they plan milestones and tasks on their projects), or takes it away. */
-export async function setTeamLeadAction(username: string, on: boolean): Promise<ActionState> {
+/** The Super Admin makes an employee a team lead of the Tech (software) or Marketing part, or takes it away (department ""). */
+export async function setTeamLeadAction(username: string, department: "" | "software" | "marketing"): Promise<ActionState> {
   const admin = await requireAction("users.manage");
   await connectDb();
-  // strict: false so it is saved even when a dev server still holds the old model without this field.
-  const result = await User.updateOne({ username, role: "employee" }, { $set: { teamLead: on } }, { strict: false });
+  if (!["", "software", "marketing"].includes(department)) return fail("Choose Tech or Marketing.");
+  const on = department !== "";
+  // strict: false so it is saved even when a dev server still holds the old model without these fields.
+  const result = await User.updateOne({ username, role: "employee" }, { $set: { teamLead: on, ...(on ? { leadDepartment: department } : {}) } }, { strict: false });
   if (!result.matchedCount) return fail("Only employee logins can be team leads.");
-  await writeAudit(admin.username, on ? "user.teamlead.on" : "user.teamlead.off", { username });
+  await writeAudit(admin.username, on ? "user.teamlead.on" : "user.teamlead.off", { username, department });
   revalidatePath("/users");
-  return done(on ? `${username} is now a team lead. They get it the next time the page loads.` : `${username} is no longer a team lead.`);
+  return done(on ? `${username} is now the ${department === "marketing" ? "Marketing" : "Tech"} team lead. They get it the next time the page loads.` : `${username} is no longer a team lead.`);
 }

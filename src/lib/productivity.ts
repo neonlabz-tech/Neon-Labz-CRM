@@ -8,6 +8,8 @@ import { companyWork, type CompanyWork } from "@/lib/company-bonus";
 import { scoreStartDate, scoreStartTime } from "@/lib/score-start";
 import { typeOfTask } from "@/lib/task-type";
 import { Client } from "@/models/client";
+import { ContentItem } from "@/models/content-track";
+import { MarketingPlan } from "@/models/marketing-plan";
 import { Employee, Leave } from "@/models/hrms";
 import { ScoreReach } from "@/models/score-reach";
 import { Project } from "@/models/project";
@@ -33,8 +35,8 @@ export const podiumMin = (_span?: number) => PODIUM_MIN_DONE;
 export const doneCount = (r: { completed: number; converted: number; bonus?: number }) => r.completed + r.converted + Math.round((r.bonus ?? 0) / COMPANY_TASK_POINTS);
 
 /**
- * The Marketing head (MD_ login) mostly moves along design and video cards that other teams make. Those cards ("Team task updates" in the
- * task types) are left out of his score completely: not assigned, not finished, not overdue, not left, and not part of the 25-task minimum.
+ * The Marketing head (MD_ login) mostly moves along design and video cards that other teams make ("Team task updates" in the task types).
+ * They count like any other task toward what he was given and finished, and toward the 25-task minimum, but they never cost him late days.
  */
 const isTeamUpdate = (username: string, task: { title: string; taskType?: string | null }) => /^MD_/i.test(username) && typeOfTask(task) === "team";
 
@@ -192,16 +194,37 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   const rows = new Map<string, Counts>(people.map((p) => [p.username, { username: p.username, name: p.name, team: p.team, assigned: 0, overdue: 0, overdueDays: 0, completed: 0, converted: 0, leave: 0, nonApproved: 0, left: 0, bonus: 0 }]));
   for (const t of tasks) {
     const row = rows.get(t.assigneeCode);
-    if (!row || isTeamUpdate(t.assigneeCode, t)) continue;
+    if (!row) continue;
+    const teamCard = isTeamUpdate(t.assigneeCode, t);
     const finished = t.status === "completed" || t.status === "waiting" || t.status === "done";
     const counts = !first || t.dueDate >= first;
-    const late = counts && OPEN.includes(t.status) && Boolean(t.dueDate) && t.dueDate < today;
+    const late = !teamCard && counts && OPEN.includes(t.status) && Boolean(t.dueDate) && t.dueDate < today;
     const assignedNow = inRange((t as { createdAt?: Date }).createdAt);
     const doneNow = finished && inRange(t.completedAt ?? t.doneAt);
     if (assignedNow) row.assigned += 1;
     if (doneNow) row.completed += 1;
     if (late) row.overdue += 1;
-    if (counts) row.overdueDays += overdueDaysOf(t, from, to, today);
+    if (counts && !teamCard) row.overdueDays += overdueDaysOf(t, from, to, today);
+  }
+  // Content Tracker rows count too, for the person now picked as Assignee, on the same day the chart uses:
+  // the post date, else the schedule date, else the day the row was added. One given task, and one finished task when Publish status is Approved.
+  // They are not tasks, so they never have late days.
+  if (taskPeople.length) {
+    const tracked = await ContentItem.find({ assignee: { $in: taskPeople } }).select("assignee planId slot scheduleDate publishStatus createdAt").limit(5000).lean();
+    const planIds = [...new Set(tracked.map((c) => c.planId))];
+    const plans = planIds.length ? await MarketingPlan.find({ _id: { $in: planIds } }).select("months.posts.date").lean() : [];
+    const monthsOf = new Map(plans.map((p) => [String(p._id), p.months]));
+    const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" });
+    for (const c of tracked) {
+      const row = rows.get(c.assignee);
+      if (!row) continue;
+      const [mi, pi] = c.slot.split("-").map(Number);
+      const postDay = monthsOf.get(String(c.planId))?.[mi ?? -1]?.posts?.[pi ?? -1]?.date;
+      const day = postDay || c.scheduleDate || (c.createdAt ? dayFmt.format(new Date(c.createdAt)) : "");
+      if (!day || day < from || day > to) continue;
+      row.assigned += 1;
+      if (c.publishStatus === "Approved") row.completed += 1;
+    }
   }
   applyCompanyWork(rows, work, from, to);
   for (const l of leftRows) {
@@ -210,7 +233,7 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   }
   for (const l of leftMd) {
     const row = rows.get(l.assigneeCode);
-    if (row && !isTeamUpdate(l.assigneeCode, l)) row.left += 1;
+    if (row) row.left += 1;
   }
   for (const c of converted) {
     const row = rows.get(c.salesOwner);
@@ -244,7 +267,7 @@ const standingsFrom = unstable_cache(
     return rows.filter((r) => r.score !== null).map((r) => ({ username: r.username, score: r.score as number, rank: r.rank as number, team: r.team, assigned: r.assigned, completed: r.completed, overdue: r.overdue, overdueDays: r.overdueDays, converted: r.converted, leave: r.leave, nonApproved: r.nonApproved, left: r.left, bonus: r.bonus ?? 0, done: doneCount(r) }));
   },
   // Change the version when what is counted changes, so a saved result of the old count is not reused.
-  ["company-standings-30d-v13"],
+  ["company-standings-30d-v15"],
   { revalidate: 15 * 60 }
 );
 

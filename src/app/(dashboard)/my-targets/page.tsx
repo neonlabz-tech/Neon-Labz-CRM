@@ -19,9 +19,6 @@ export const metadata = { title: "Targets & Commission" };
 
 const MILESTONES = [25, 50, 75, 100] as const;
 
-const bar = (value: number) => (
-  <div className="h-2.5 overflow-hidden rounded-full bg-black/10"><div className="h-full rounded-full bg-white/90" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>
-);
 
 export default async function MyTargetsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireAction("targets.view");

@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ui/form";
-import { Field } from "@/components/ui/field";
 import { requireUser } from "@/lib/auth";
 import { changePasswordAction } from "@/server/auth-actions";
 import { PasswordField } from "@/components/auth/password-field";

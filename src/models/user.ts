@@ -17,6 +17,8 @@ const schema = new mongoose.Schema(
     address: { type: String, trim: true, default: "" },
     /** Set by the Super Admin (People & logins): this employee also plans milestones and tasks like a team lead. */
     teamLead: { type: Boolean, default: false },
+    /** Which part of a project a team lead plans: software (Tech) or marketing. */
+    leadDepartment: { type: String, enum: ["software", "marketing"], default: "software" },
   },
   { timestamps: true }
 );
@@ -24,7 +26,7 @@ schema.index({ createdAt: -1 });
 schema.index({ role: 1, email: 1 });
 
 // A model that was loaded before the teamLead field existed is replaced while developing.
-if (process.env.NODE_ENV !== "production" && mongoose.models.User && !mongoose.models.User.schema.path("teamLead")) mongoose.deleteModel("User");
+if (process.env.NODE_ENV !== "production" && mongoose.models.User && !mongoose.models.User.schema.path("leadDepartment")) mongoose.deleteModel("User");
 
 export type UserDoc = InferSchemaType<typeof schema>;
 export const User: Model<UserDoc> = (mongoose.models.User as Model<UserDoc>) || mongoose.model<UserDoc>("User", schema);

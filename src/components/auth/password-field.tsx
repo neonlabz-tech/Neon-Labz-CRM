@@ -31,14 +31,3 @@ export function PasswordField({ dark, ...props }: Props) {
     </div>
   );
 }
-
-/** A bare password input with a show/hide button, for forms that write their own label. */
-export function PasswordInput({ className, ...props }: Omit<React.ComponentProps<"input">, "type">) {
-  const [shown, setShown] = useState(false);
-  return (
-    <span className="relative mt-1 block">
-      <input {...props} type={shown ? "text" : "password"} className={cn(className, "mt-0 pr-11")} />
-      <Toggle shown={shown} onToggle={() => setShown((v) => !v)} className="top-0" />
-    </span>
-  );
-}

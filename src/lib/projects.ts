@@ -37,14 +37,20 @@ export function canEditProjectShell(role: Role, type: ProjectType): boolean {
   return false;
 }
 
-/** A role as the project pages see it: a team lead is an employee who plans the software part. */
-export type ProjectRole = Role | "lead";
-export const projectRole = (user: { role: Role; lead?: boolean }): ProjectRole => (user.lead ? "lead" : user.role);
+/** A role as the project pages see it: a team lead is an employee who plans one part of a project, Tech (software) or Marketing. */
+export type ProjectRole = Role | "lead-software" | "lead-marketing";
+export const projectRole = (user: { role: Role; lead?: boolean; leadDepartment?: Department }): ProjectRole =>
+  user.lead ? (user.leadDepartment === "marketing" ? "lead-marketing" : "lead-software") : user.role;
+
+/** The part of a project a person plans: Marketing heads and marketing team leads plan marketing, everyone else software. */
+export const partOf = (user: { role: Role; lead?: boolean; leadDepartment?: Department }): Department =>
+  user.role === "marketing" || (user.lead && user.leadDepartment === "marketing") ? "marketing" : "software";
 
 export function canManageDepartment(role: ProjectRole, type: ProjectType, department: Department): boolean {
   if (role === "superadmin") return true;
-  // A team lead plans every part of the projects they are on (they only see those, or clients sent to them), software or marketing.
-  if (role === "lead") return type === "both" || (type === "software") === (department === "software");
+  // A team lead plans one part (Tech or Marketing) of the projects they are on, like the Project Manager or the Marketing head.
+  if (role === "lead-software") return type !== "marketing" && department === "software";
+  if (role === "lead-marketing") return type !== "software" && department === "marketing";
   if (role === "pm") return type !== "marketing" && department === "software";
   if (role === "marketing") return type !== "software" && department === "marketing";
   return false;

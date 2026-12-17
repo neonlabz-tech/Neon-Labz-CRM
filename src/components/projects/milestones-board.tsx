@@ -9,7 +9,6 @@ import { Card } from "@/components/ui/card";
 import { DialogButton } from "@/components/ui/dialog-button";
 import { InlineForms } from "@/components/ui/dialog-shell";
 import { richToHtml } from "@/lib/rich-text";
-import type { Role } from "@/lib/permissions";
 import { canManageDepartment, MILESTONE_STATUS, taskStatusKeys, TASK_STATUS, type Department, type ProjectRole, type ProjectType } from "@/lib/projects";
 
 type Person = { username: string; label: string };

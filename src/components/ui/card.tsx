@@ -27,9 +27,9 @@ const TONES = [
 ] as const;
 
 /** A soft coloured summary card with an icon chip, a label and a big number. `tone` picks the colour. */
-export function ColorCard({ label, value, hint, icon, tone }: { label: string; value: string | number; hint?: string; icon: React.ReactNode; tone: number }) {
+export function ColorCard({ label, value, hint, icon, tone, colors }: { label: string; value: string | number; hint?: string; icon: React.ReactNode; tone: number; colors?: string }) {
   return (
-    <article className={cn("flex min-h-28 flex-col justify-between rounded-2xl border p-4 shadow-sm", TONES[tone % TONES.length])}>
+    <article className={cn("flex min-h-28 flex-col justify-between rounded-2xl border p-4 shadow-sm", colors ?? TONES[tone % TONES.length])}>
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-white shadow-sm [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">{icon}</span>
       <div className="mt-3">
         <p className="text-xs font-medium opacity-80">{label}</p>

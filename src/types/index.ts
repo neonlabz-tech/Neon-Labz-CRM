@@ -10,6 +10,8 @@ export type SessionUser = {
   hr: boolean;
   /** A team lead (ticked by the Super Admin): an employee who also plans milestones and tasks on their projects. */
   lead: boolean;
+  /** The part of a project a team lead plans: Tech (software) or Marketing. */
+  leadDepartment: "software" | "marketing";
 };
 
 export type ActionState = { ok: boolean; message: string; errors?: Record<string, string> };
