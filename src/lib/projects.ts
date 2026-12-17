@@ -37,8 +37,14 @@ export function canEditProjectShell(role: Role, type: ProjectType): boolean {
   return false;
 }
 
-export function canManageDepartment(role: Role, type: ProjectType, department: Department): boolean {
+/** A role as the project pages see it: a team lead is an employee who plans the software part. */
+export type ProjectRole = Role | "lead";
+export const projectRole = (user: { role: Role; lead?: boolean }): ProjectRole => (user.lead ? "lead" : user.role);
+
+export function canManageDepartment(role: ProjectRole, type: ProjectType, department: Department): boolean {
   if (role === "superadmin") return true;
+  // A team lead plans every part of the projects they are on (they only see those, or clients sent to them), software or marketing.
+  if (role === "lead") return type === "both" || (type === "software") === (department === "software");
   if (role === "pm") return type !== "marketing" && department === "software";
   if (role === "marketing") return type !== "software" && department === "marketing";
   return false;

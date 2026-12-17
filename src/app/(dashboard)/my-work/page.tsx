@@ -17,7 +17,7 @@ import { CompanyItem } from "@/models/company-item";
 import { ensureCompanyMigrated } from "@/lib/company-migrate";
 import { AlertTriangle, CheckCircle2, Clock, ListTodo } from "lucide-react";
 
-export const metadata = { title: "My work" };
+export const metadata = { title: "My projects & tasks" };
 
 export default async function MyWorkPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireAction("tasks.work");
@@ -40,11 +40,11 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     return { archived: false, $or: [{ assignees: user.username }, { marketingAssignees: user.username }, { _id: { $in: [...viaMilestone, ...viaTask] } }] };
   })();
   const [projects, tasks, totals, overdue] = await Promise.all([
-    Project.find({ $and: [await visibleProjectFilter(user), mine] }).select("code name clientName dueDate type startDate assignees marketingAssignees").sort({ createdAt: -1 }).limit(50).lean(),
+    Project.find({ $and: [await visibleProjectFilter({ role: user.role, username: user.username }), mine] }).select("code name clientName dueDate type startDate assignees marketingAssignees").sort({ createdAt: -1 }).limit(50).lean(),
     Task.find({
       assigneeCode: user.username,
       ...inHistory,
-      ...(q && { title: { $regex: escapeRegex(q), $options: "i" } }),
+      ...(q && { $or: [{ title: { $regex: escapeRegex(q), $options: "i" } }, { code: { $regex: escapeRegex(q), $options: "i" } }] }),
       ...(statusFilter in TASK_STATUS && { status: statusFilter }),
       // "Overdue" is not a status: it is a task still open whose due date has passed.
       ...(statusFilter === "overdue" && { status: { $in: ["not-started", "in-progress"] }, dueDate: { $ne: "", $lt: todayISO() } }),
@@ -69,7 +69,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
   const [hidden, rawBoardMilestones, rawBoardTasks, people, marketingSet, others] = await Promise.all([
     hiddenWorkFor(user.role),
     Milestone.find({ projectId: { $in: boardProjects.map((p) => p._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
-    Task.find({ projectId: { $in: boardProjects.map((p) => p._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description estimatedHours").sort({ createdAt: -1 }).lean(),
+    Task.find({ projectId: { $in: boardProjects.map((p) => p._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description estimatedHours taskType").sort({ createdAt: -1 }).lean(),
     activeEmployees(user.role),
     marketingUsernames(),
     user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
@@ -86,7 +86,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="To Do" value={count("not-started")} icon={<ListTodo className="h-5 w-5" />} />
         <Stat label="In Progress" value={count("in-progress")} icon={<Clock className="h-5 w-5" />} />
-        <Stat label="Overdue" value={overdue} icon={<AlertTriangle className="h-5 w-5" />} />
+        <Stat label="Open & past due" value={overdue} icon={<AlertTriangle className="h-5 w-5" />} />
         <Stat label="Completed or Done" value={count("completed") + count("waiting") + count("done")} icon={<CheckCircle2 className="h-5 w-5" />} />
       </div>
 
@@ -112,7 +112,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
       )}
 
       <h2 className="mb-3 text-lg font-bold">My tasks</h2>
-      <SearchBar q={q} placeholder="Search by title…" range={{ from, to }} rangeLabel="Custom" filters={[
+      <SearchBar q={q} placeholder="Search by title or task ID…" range={{ from, to }} rangeLabel="Custom" filters={[
         { name: "project", label: "All projects", value: projectFilter, options: projects.map((p) => ({ value: String(p._id), label: p.name })) },
         { name: "status", label: "All statuses", value: statusFilter, options: [...Object.entries(TASK_STATUS).filter(([value]) => value !== "waiting" || user.role === "marketing" || count("waiting") > 0).map(([value, label]) => ({ value, label: label as string })), { value: "overdue", label: "Overdue" }] },
         { name: "priority", label: "All priorities", value: priorityFilter, options: Object.entries(PRIORITY).map(([value, label]) => ({ value, label })) },

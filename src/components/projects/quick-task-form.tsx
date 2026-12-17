@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Field, SelectField } from "@/components/ui/field";
 import { RichText } from "@/components/ui/rich-text";
 import { ActionForm } from "@/components/ui/form";
+import { TASK_TYPES } from "@/lib/task-type";
 import { PRIORITY, taskStatusKeys, TASK_STATUS } from "@/lib/projects";
 import { saveTaskAction } from "@/server/task-actions";
 
@@ -34,6 +35,14 @@ export function QuickTaskForm({ projectCode, milestones, employees }: Props) {
         {Object.entries(PRIORITY).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </SelectField>
       <div className="sm:col-span-2"><Field label="Task" name="title" required /></div>
+      {chosen?.department === "marketing" && (
+        <div className="sm:col-span-2">
+          <SelectField label="Task type" name="taskType" defaultValue="">
+            <option value="">Pick from the title</option>
+            {TASK_TYPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </SelectField>
+        </div>
+      )}
       <SelectField label="Status" name="status" defaultValue="not-started">
         {Object.entries(TASK_STATUS).filter(([key]) => taskStatusKeys(chosen?.department ?? "software").includes(key as keyof typeof TASK_STATUS)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </SelectField>

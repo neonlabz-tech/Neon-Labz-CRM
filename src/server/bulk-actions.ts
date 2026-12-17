@@ -12,7 +12,7 @@ import { PLAN_COLUMNS } from "@/lib/bulk-plan";
 import { done, fail } from "@/lib/form";
 import { notifyUsers } from "@/lib/notify";
 import { findProject, marketingUsernames, otherUsernames, recomputeMilestone, syncProjectStatus, validEmployeeCodes } from "@/lib/project-access";
-import { canManageDepartment, defaultDepartment, type Department, type ProjectType } from "@/lib/projects";
+import { canManageDepartment, defaultDepartment, projectRole, type Department, type ProjectType } from "@/lib/projects";
 import { Client } from "@/models/client";
 import { Milestone } from "@/models/milestone";
 import { Task } from "@/models/task";
@@ -97,7 +97,7 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
       if (start === null || due === null) { bad(line, "milestone dates must look like 2030-01-31."); continue; }
       let department: Department = old ? (old.department as Department) : type === "both" ? (teamText as Department) : defaultDepartment(type);
       if (!old && type === "both" && teamText !== "software" && teamText !== "marketing") { bad(line, "team must be software or marketing."); department = "software"; }
-      if (!canManageDepartment(user.role, type, department)) { bad(line, `you cannot manage ${department} milestones in this project.`); continue; }
+      if (!canManageDepartment(projectRole(user), type, department)) { bad(line, `you cannot manage ${department} milestones in this project.`); continue; }
       let people = old ? old.assignees : [];
       if (!old) {
         if (!due) { bad(line, "milestone_due is required for a new milestone."); continue; }
@@ -106,7 +106,7 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
         if (department === "marketing" && !guestClient && ((start && !dateIsAllowed(start)) || !dateIsAllowed(due))) { bad(line, "marketing milestone dates cannot be before today."); continue; }
         people = await valid(peopleText);
         if (!peopleText.length || people.length !== peopleText.length) { bad(line, "milestone_people must be active login codes you may assign (for example EMP001 EMP002)."); continue; }
-        if (people.some((p) => !anyTeam.has(p) && marketingSet.has(p) !== (department === "marketing"))) { bad(line, `milestone_people must all be from the ${department} team.`); continue; }
+        if (!user.lead && people.some((p) => !anyTeam.has(p) && marketingSet.has(p) !== (department === "marketing"))) { bad(line, `milestone_people must all be from the ${department} team.`); continue; }
       }
       ms = { key, title: old ? old.title : title || key, start: old ? old.startDate : start, due: old ? old.dueDate : due, department, people, row: line, existingId: old ? String(old._id) : null };
       milestones.set(key, ms);
@@ -159,6 +159,6 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
   for (const [person, count] of perPerson) await notifyUsers([person], `${user.username} assigned you ${count} new task${count === 1 ? "" : "s"} on ${project.name}.`, `/projects/${code}`);
   await writeAudit(user.username, "plan.imported", { project: project.name, milestones: newMilestones, tasks: tasks.length });
 
-  for (const path of ["/projects", "/milestones", "/my-work", `/projects/${code}`]) revalidatePath(path);
+  for (const path of ["/projects", "/milestones", "/my-work", "/my-projects", `/projects/${code}`]) revalidatePath(path);
   return done(`Added ${newMilestones} new milestone${newMilestones === 1 ? "" : "s"} and ${tasks.length} task${tasks.length === 1 ? "" : "s"}.`);
 }

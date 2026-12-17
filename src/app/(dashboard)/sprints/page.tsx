@@ -15,7 +15,7 @@ import { MEETING_STATUS, RECURRENCES, pastMeetings, upcomingMeetings } from "@/l
 import { keepOwn, ownView } from "@/lib/own";
 import { pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { can } from "@/lib/permissions";
-import { accountFilter, isId, visibleProjectFilter } from "@/lib/project-access";
+import { scopedProjects, isId, visibleProjectFilter } from "@/lib/project-access";
 import { reportProjects } from "@/lib/report-page";
 import { formatClock, formatDay } from "@/lib/utils";
 import { deleteMeetingAction } from "@/server/meeting-actions";
@@ -29,7 +29,7 @@ const TYPE = { software: "Software project", marketing: "Marketing project", bot
 const tone = (status: string) => (status === "conducted" ? "success" : status === "cancelled" ? "danger" : "info");
 
 export default async function SprintsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const user = await requireAction("projects.view");
+  const user = await requireAction("sprints.view");
   const sp = await searchParams;
   const own = ownView(user.role, sp);
   const pm = param(sp, "pm");
@@ -40,7 +40,7 @@ export default async function SprintsPage({ searchParams }: { searchParams: Prom
   const view = param(sp, "view");
 
   await connectDb();
-  const visible = await Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm)] : [])] }).select("code name type").lean();
+  const visible = await Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [(await scopedProjects(pm))] : [])] }).select("code name type").lean();
   const projects = new Map(visible.map((p) => [p.code, p]));
   const filter = { projectCode: { $in: [...projects.keys()] }, ...sentToFilter(user.role) };
   const [rows, total, { projects: choices }, accounts] = await Promise.all([
@@ -89,7 +89,7 @@ export default async function SprintsPage({ searchParams }: { searchParams: Prom
           rows={rows}
           rowKey={(r) => String(r._id)}
           columns={[
-            { header: "Project", cell: (r) => projects.get(r.projectCode)?.name ?? "Project removed" },
+            { header: "Project", cell: (r) => <span title={projects.get(r.projectCode)?.name}>{r.projectCode}</span> },
             { header: "Type", cell: (r) => TYPE[projects.get(r.projectCode)?.type as keyof typeof TYPE] ?? "—" },
             ...(user.role === "superadmin" ? [{ header: "Sent to", cell: (r: (typeof rows)[number]) => (r.audience ? AUDIENCE_SHORT[r.audience as keyof typeof AUDIENCE_SHORT] : "By project") }] : []),
             { header: "Repeats", cell: (r) => RECURRENCES[r.recurrence as keyof typeof RECURRENCES] ?? RECURRENCES.none },

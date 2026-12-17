@@ -12,7 +12,7 @@ import { done, fail, invalid } from "@/lib/form";
 import { workTypeOfClient } from "@/lib/work-type";
 import { notifyRole, notifyUsers, notifyWork } from "@/lib/notify";
 import { findProject, isId, marketingUsernames, otherUsernames, syncProjectStatus, validEmployeeCodes } from "@/lib/project-access";
-import { canEditProjectShell, canManageDepartment, defaultDepartment, type Department, type ProjectType } from "@/lib/projects";
+import { canEditProjectShell, canManageDepartment, defaultDepartment, projectRole, type Department, type ProjectType } from "@/lib/projects";
 import { milestoneSchema, projectSchema, projectUpdateSchema } from "@/schemas/project";
 import { Client } from "@/models/client";
 import { Milestone } from "@/models/milestone";
@@ -85,10 +85,10 @@ export async function archiveProjectAction(code: string, archived: boolean): Pro
 }
 
 export async function setTeamAction(code: string, lane: "software" | "marketing", usernames: string[]): Promise<ActionState> {
-  const user = await requireAction("projects.manage");
+  const user = await requireAction("projects.team");
   const project = await findProject(user, code);
   if (!project) return fail("Project not found.");
-  if (!canManageDepartment(user.role, project.type, lane)) return fail("You cannot change this team.");
+  if (!canManageDepartment(projectRole(user), project.type, lane)) return fail("You cannot change this team.");
   const team = await validEmployeeCodes(usernames, user);
   const added = team.filter((c) => !(lane === "software" ? project.assignees : project.marketingAssignees).includes(c));
   if (lane === "software") project.assignees = team;
@@ -139,14 +139,15 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
     : audience === "marketing" ? ["marketing"]
     : [type === "both" ? data.department : defaultDepartment(type)];
   for (const department of departments) {
-    if (!canManageDepartment(user.role, type, department)) return fail("You cannot manage milestones in this part of the project.");
+    if (!canManageDepartment(projectRole(user), type, department)) return fail("You cannot manage milestones in this part of the project.");
   }
 
   const all = await validEmployeeCodes(data.assignees, user);
   const marketingSet = await marketingUsernames();
   // People of the Other team (no admin) can go on either team, but only the Super Admin picks them.
   const anyTeam = user.role === "superadmin" ? await otherUsernames() : new Set<string>();
-  const inTeam = (a: string, department: Department) => anyTeam.has(a) || marketingSet.has(a) === (department === "marketing");
+  // A team lead plans the whole project, so they may put any employee on a milestone, whichever team it is.
+  const inTeam = (a: string, department: Department) => Boolean(user.lead) || anyTeam.has(a) || marketingSet.has(a) === (department === "marketing");
   const teamOf = (department: Department) => all.filter((a) => inTeam(a, department));
   // With both teams the people picked are split between the two milestones; otherwise they must all belong to the one team.
   if (departments.length === 1 && all.some((a) => !inTeam(a, departments[0] ?? "software"))) {
@@ -159,11 +160,16 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
   const otherTeam = existing && user.role !== "superadmin" ? await otherUsernames() : new Set<string>();
   if (existing && existing.assignees.length > 0 && existing.assignees.every((a) => otherTeam.has(a))) return fail("Milestone not found.");
   const keepOther = existing ? existing.assignees.filter((a) => otherTeam.has(a)) : [];
-  // A milestone must fit inside the project's own dates (checked when the date is new or changed).
+  // A milestone must fit inside the project's own dates (checked when the date is new or changed). The Super Admin may go outside them: the project dates then stretch to cover the milestone.
+  const admin = user.role === "superadmin";
   const outside = (d: string) => Boolean(d) && ((project.startDate && d < project.startDate) || (project.dueDate && d > project.dueDate));
   const projectRange = `${project.startDate || "…"} → ${project.dueDate || "…"}`;
-  if (data.startDate && data.startDate !== existing?.startDate && outside(data.startDate)) return fail(`Start date must be within the project dates (${projectRange}).`);
-  if (data.dueDate !== existing?.dueDate && outside(data.dueDate)) return fail(`Due date must be within the project dates (${projectRange}).`);
+  if (!admin && data.startDate && data.startDate !== existing?.startDate && outside(data.startDate)) return fail(`Start date must be within the project dates (${projectRange}).`);
+  if (!admin && data.dueDate !== existing?.dueDate && outside(data.dueDate)) return fail(`Due date must be within the project dates (${projectRange}).`);
+  if (admin) {
+    if (data.startDate && project.startDate && data.startDate < project.startDate) project.startDate = data.startDate;
+    if (data.dueDate && project.dueDate && data.dueDate > project.dueDate) project.dueDate = data.dueDate;
+  }
   // Less than 2 days before the due date (or after it), only the Super Admin can change the milestone dates.
   if (existing?.dueDate && (data.dueDate !== existing.dueDate || (data.startDate ?? "") !== (existing.startDate ?? "")) && user.role !== "superadmin" && todayISO() > addDays(existing.dueDate, -2)) {
     return fail("The milestone dates can only be changed up to 2 days before the due date. Ask the Super Admin to change them.");
@@ -174,8 +180,8 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
       return fail(departments.length > 1 ? `Choose at least one ${department === "marketing" ? "marketing" : "software"} employee, because this goes to both teams.` : "Assign at least one employee to this milestone.");
     }
     if (department === "marketing") {
-      if (!guestClient && data.startDate && !dateIsAllowed(data.startDate, existing?.startDate ?? "")) return fail("Start date cannot be before today.");
-      if (!guestClient && !dateIsAllowed(data.dueDate, existing?.dueDate ?? "")) return fail("Due date cannot be before today.");
+      if (!admin && !guestClient && data.startDate && !dateIsAllowed(data.startDate, existing?.startDate ?? "")) return fail("Start date cannot be before today.");
+      if (!admin && !guestClient && !dateIsAllowed(data.dueDate, existing?.dueDate ?? "")) return fail("Due date cannot be before today.");
     }
   }
 
@@ -215,7 +221,7 @@ export async function deleteMilestoneAction(code: string, id: string): Promise<A
     const other = await otherUsernames();
     if (milestone.assignees.every((a) => other.has(a))) return fail("Milestone not found.");
   }
-  if (!canManageDepartment(user.role, project.type, milestone.department)) return fail("You cannot delete this milestone.");
+  if (!canManageDepartment(projectRole(user), project.type, milestone.department)) return fail("You cannot delete this milestone.");
   await Task.deleteMany({ milestoneId: milestone._id });
   await milestone.deleteOne();
   await dropIdlePeople(project, milestone.assignees);
@@ -223,5 +229,6 @@ export async function deleteMilestoneAction(code: string, id: string): Promise<A
   await writeAudit(user.username, "milestone.deleted", { code, milestone: milestone.title });
   revalidatePath("/projects");
   revalidatePath(`/projects/${code}`);
+  revalidatePath("/my-projects");
   return done("Milestone deleted.");
 }

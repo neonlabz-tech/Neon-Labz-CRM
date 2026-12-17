@@ -6,10 +6,11 @@ import { activeEmployees, marketingUsernames } from "@/lib/project-access";
 import { companyGoals } from "@/lib/sales-targets";
 import { companyWork, type CompanyWork } from "@/lib/company-bonus";
 import { scoreStartDate, scoreStartTime } from "@/lib/score-start";
-import { taskTypeOf } from "@/lib/task-type";
+import { typeOfTask } from "@/lib/task-type";
 import { Client } from "@/models/client";
 import { Employee, Leave } from "@/models/hrms";
 import { ScoreReach } from "@/models/score-reach";
+import { Project } from "@/models/project";
 import { Task } from "@/models/task";
 import { User } from "@/models/user";
 
@@ -35,7 +36,7 @@ export const doneCount = (r: { completed: number; converted: number; bonus?: num
  * The Marketing head (MD_ login) mostly moves along design and video cards that other teams make. Those cards ("Team task updates" in the
  * task types) are left out of his score completely: not assigned, not finished, not overdue, not left, and not part of the 25-task minimum.
  */
-const isTeamUpdate = (username: string, title: string) => /^MD_/i.test(username) && taskTypeOf(title) === "team";
+const isTeamUpdate = (username: string, task: { title: string; taskType?: string | null }) => /^MD_/i.test(username) && typeOfTask(task) === "team";
 
 /**
  * Numbers the places for people already sorted best first. Only people who finished enough work can take 1st, 2nd or 3rd
@@ -95,15 +96,14 @@ export function scoreFor(r: ScoreInput, periodGoal: number): number | null {
   return score === null ? null : Math.min(100, Math.max(0, Math.round(score - LEAVE_PENALTY * r.nonApproved)));
 }
 
-/** Company tasks count like project tasks for days overdue, and each one marked Done earns COMPANY_TASK_POINTS extra points. */
-export function applyCompanyWork(rows: Map<string, { overdueDays: number; bonus?: number }>, work: CompanyWork[], from: string, to: string, today: string, scoreFrom: string) {
+/** Each company task marked Done earns COMPANY_TASK_POINTS extra points. Finishing one late costs nothing: company tasks never add overdue days. */
+export function applyCompanyWork(rows: Map<string, { bonus?: number }>, work: CompanyWork[], from: string, to: string) {
   const start = new Date(`${from}T00:00:00+05:30`);
   const end = new Date(`${to}T23:59:59.999+05:30`);
   for (const w of work) {
     const row = rows.get(w.assignee);
     if (!row) continue;
     if (w.status === "done" && w.doneAt && w.doneAt >= start && w.doneAt <= end) row.bonus = (row.bonus ?? 0) + COMPANY_TASK_POINTS;
-    if (!scoreFrom || w.dueDate >= scoreFrom) row.overdueDays += overdueDaysOf(w, from, to, today);
   }
 }
 
@@ -177,13 +177,13 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
     taskPeople.length ? Task.find({
       assigneeCode: { $in: taskPeople },
       $or: [{ createdAt: { $gte: start, $lte: end } }, { completedAt: { $gte: start, $lte: end } }, { doneAt: { $gte: start, $lte: end } }, { status: { $in: OPEN }, dueDate: { $ne: "", $lt: today, ...(first ? { $gte: first } : {}) } }],
-    }).select("assigneeCode title status dueDate createdAt completedAt doneAt").lean() : [],
+    }).select("assigneeCode title taskType status dueDate createdAt completedAt doneAt").lean() : [],
     salesPeople.length ? Client.find({ salesOwner: { $in: salesPeople }, createdAt: { $gte: start, $lte: end } }).select("salesOwner").lean() : [],
     Employee.find({ username: { $in: people.map((p) => p.username) } }).select("username").lean(),
     // Tasks still to do or in progress, whenever they were given (a task sent for review is not counted).
     // Counts per person; the titles are only read for the MD_ logins, whose team-update cards are left out of the count.
     taskPeople.length ? Task.aggregate<{ _id: string; n: number }>([{ $match: { assigneeCode: { $in: taskPeople.filter((u) => !/^MD_/i.test(u)) }, status: { $in: OPEN } } }, { $group: { _id: "$assigneeCode", n: { $sum: 1 } } }]) : [],
-    taskPeople.some((u) => /^MD_/i.test(u)) ? Task.find({ assigneeCode: { $in: taskPeople.filter((u) => /^MD_/i.test(u)) }, status: { $in: OPEN } }).select("assigneeCode title").lean() : [],
+    taskPeople.some((u) => /^MD_/i.test(u)) ? Task.find({ assigneeCode: { $in: taskPeople.filter((u) => /^MD_/i.test(u)) }, status: { $in: OPEN } }).select("assigneeCode title taskType").lean() : [],
     companyWork(start, end, today),
   ]);
   const usernameOf = new Map(profiles.map((e) => [String(e._id), e.username]));
@@ -192,7 +192,7 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   const rows = new Map<string, Counts>(people.map((p) => [p.username, { username: p.username, name: p.name, team: p.team, assigned: 0, overdue: 0, overdueDays: 0, completed: 0, converted: 0, leave: 0, nonApproved: 0, left: 0, bonus: 0 }]));
   for (const t of tasks) {
     const row = rows.get(t.assigneeCode);
-    if (!row || isTeamUpdate(t.assigneeCode, t.title)) continue;
+    if (!row || isTeamUpdate(t.assigneeCode, t)) continue;
     const finished = t.status === "completed" || t.status === "waiting" || t.status === "done";
     const counts = !first || t.dueDate >= first;
     const late = counts && OPEN.includes(t.status) && Boolean(t.dueDate) && t.dueDate < today;
@@ -203,14 +203,14 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
     if (late) row.overdue += 1;
     if (counts) row.overdueDays += overdueDaysOf(t, from, to, today);
   }
-  applyCompanyWork(rows, work, from, to, today, first);
+  applyCompanyWork(rows, work, from, to);
   for (const l of leftRows) {
     const row = rows.get(l._id);
     if (row) row.left = l.n;
   }
   for (const l of leftMd) {
     const row = rows.get(l.assigneeCode);
-    if (row && !isTeamUpdate(l.assigneeCode, l.title)) row.left += 1;
+    if (row && !isTeamUpdate(l.assigneeCode, l)) row.left += 1;
   }
   for (const c of converted) {
     const row = rows.get(c.salesOwner);
@@ -244,9 +244,44 @@ const standingsFrom = unstable_cache(
     return rows.filter((r) => r.score !== null).map((r) => ({ username: r.username, score: r.score as number, rank: r.rank as number, team: r.team, assigned: r.assigned, completed: r.completed, overdue: r.overdue, overdueDays: r.overdueDays, converted: r.converted, leave: r.leave, nonApproved: r.nonApproved, left: r.left, bonus: r.bonus ?? 0, done: doneCount(r) }));
   },
   // Change the version when what is counted changes, so a saved result of the old count is not reused.
-  ["company-standings-30d-v11"],
+  ["company-standings-30d-v13"],
   { revalidate: 15 * 60 }
 );
+
+export type LateTask = { code: string; project: string; title: string; due: string; finished: string | null; days: number; company: boolean };
+
+/**
+ * The tasks behind one person's "Overdue days" in the last 30 days: each task that was late, its due date, when it was finished (null while it is still open)
+ * and how many days it cost. It uses the same period, start date and day counting as the score, so the days add up to the score's number.
+ */
+export async function lateTasksOf(username: string): Promise<LateTask[]> {
+  const today = todayISO();
+  const [first, time] = await Promise.all([scoreStartDate(), scoreStartTime()]);
+  const fromDay = addDays(today, -(STANDINGS_DAYS - 1));
+  const from = first && fromDay < first ? first : fromDay;
+  const at = from === first ? time : "00:00";
+  const start = new Date(`${from}T${at}:00+05:30`);
+  const end = new Date(`${today}T23:59:59.999+05:30`);
+  await connectDb();
+  const [tasks] = await Promise.all([
+    Task.find({
+      assigneeCode: username,
+      $or: [{ createdAt: { $gte: start, $lte: end } }, { completedAt: { $gte: start, $lte: end } }, { doneAt: { $gte: start, $lte: end } }, { status: { $in: OPEN }, dueDate: { $ne: "", $lt: today, ...(first ? { $gte: first } : {}) } }],
+    }).select("assigneeCode code projectId title taskType status dueDate completedAt doneAt").lean(),
+  ]);
+  const projects = new Map((await Project.find({ _id: { $in: tasks.map((t) => t.projectId) } }).select("code name").lean()).map((p) => [String(p._id), `${p.code} ${p.name}`]));
+  const out: LateTask[] = [];
+  const add = (title: string, code: string, project: string, t: { status: string; dueDate: string; completedAt?: Date | null; doneAt?: Date | null }, company: boolean) => {
+    if (first && t.dueDate < first) return;
+    const days = overdueDaysOf(t, from, today, today);
+    if (days < 1) return;
+    const finished = t.status === "completed" || t.status === "waiting" || t.status === "done";
+    const when = t.completedAt ?? t.doneAt ?? null;
+    out.push({ code, project, title, due: t.dueDate, finished: finished && when ? todayISO(when) : null, days, company });
+  };
+  for (const t of tasks) if (!isTeamUpdate(t.assigneeCode, t)) add(t.title, t.code, projects.get(String(t.projectId)) ?? "", t, false);
+  return out.sort((a, b) => b.days - a.days || a.due.localeCompare(b.due));
+}
 
 /** The saved standings are kept per score start date, so changing the date shows the new scores at once. */
 export async function companyStandings() {

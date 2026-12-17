@@ -14,8 +14,8 @@ import { connectDb } from "@/lib/db";
 import { hoursLabel, todayISO } from "@/lib/dates";
 import { keepOwn, ownView } from "@/lib/own";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
-import { accountFilter, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
-import { canManageDepartment, TASK_STATUS, type Department, type ProjectType } from "@/lib/projects";
+import { scopedProjects, teamPeople, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
+import { canManageDepartment, projectRole, TASK_STATUS, type Department, type ProjectType } from "@/lib/projects";
 import { richToHtml } from "@/lib/rich-text";
 import { formatDay } from "@/lib/utils";
 import { deleteTaskAction } from "@/server/task-actions";
@@ -43,7 +43,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   await connectDb();
   const [projects, accounts, people, marketingSet, others, hidden] = await Promise.all([
-    Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])] }).select("code name type").lean(),
+    Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [(await scopedProjects(pm)), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])] }).select("code name type").lean(),
     admin && !own ? User.find({ role: { $in: ["pm", "marketing"] } }).select("username fullName").sort({ username: 1 }).lean() : [],
     activeEmployees(user.role),
     marketingUsernames(),
@@ -60,10 +60,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const rx = q ? new RegExp(escapeRegex(q), "i") : null;
   const matched = rx ? projects.filter((p) => rx.test(p.name) || rx.test(p.code)).map((p) => p._id) : [];
   const overdueOnly = status === "overdue";
+  const scopePeople = admin && pm ? await teamPeople(pm) : null;
   const conditions: Record<string, unknown>[] = [
     { projectId: { $in: projects.map((p) => p._id) } },
-    ...(user.role === "pm" ? [{ department: "software" }] : user.role === "marketing" ? [{ department: "marketing" }] : []),
-    ...(admin && pm ? [{ department: isMarketingAccount(pm) ? "marketing" : "software" }] : []),
+    ...(user.role === "pm" || user.lead ? [{ department: "software" }] : user.role === "marketing" ? [{ department: "marketing" }] : []),
+    ...(scopePeople ? [{ assigneeCode: { $in: scopePeople } }] : admin && pm ? [{ department: isMarketingAccount(pm) ? "marketing" : "software" }] : []),
     ...(hidden.people.length ? [{ assigneeCode: { $nin: hidden.people } }, { milestoneId: { $nin: hidden.milestones } }] : []),
     ...(assigned ? [{ assigneeCode: assigned }] : []),
     ...(status in TASK_STATUS ? [{ status }] : []),
@@ -72,7 +73,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   ];
   const filter = { $and: conditions };
   const [rows, total] = await Promise.all([
-    Task.find(filter).select("code title projectId milestoneId assigneeCode startDate dueDate description department estimatedHours status priority").sort({ dueDate: 1, createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
+    Task.find(filter).select("code title projectId milestoneId assigneeCode startDate dueDate description department estimatedHours status priority taskType").sort({ dueDate: 1, createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Task.countDocuments(filter),
   ]);
   const milestones = await Milestone.find({ _id: { $in: [...new Set(rows.map((r) => r.milestoneId))] } }).select("title startDate dueDate").lean();
@@ -86,7 +87,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const adding = param(sp, "new") === "1";
   const addForm = adding ? await (async () => {
     const list = await Project.find({ archived: false, ...(await visibleProjectFilter(user)) }).select("code name type").sort({ name: 1 }).limit(300).lean();
-    const parts = (type: string) => (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type as ProjectType, d));
+    const parts = (type: string) => (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(projectRole(user), type as ProjectType, d));
     const manageable = list.filter((p) => parts(p.type).length > 0);
     const [ms, people, marketingSet, otherSet] = await Promise.all([
       Milestone.find({ projectId: { $in: manageable.map((p) => p._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
@@ -119,12 +120,13 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       ]} />
       {rows.length === 0 ? <EmptyState title="No tasks" text="Tasks are added inside each project's milestones." /> : (
         <DataTable
+        compact
           rows={rows}
           rowKey={(r) => String(r._id)}
           columns={[
-            { header: "Task", cell: (r) => <span><strong>{r.title}</strong><span className="block text-xs text-muted">{r.code}</span></span> },
-            { header: "Project", cell: (r) => byId.get(String(r.projectId))?.name ?? "—" },
-            { header: "Milestone", cell: (r) => milestoneTitle.get(String(r.milestoneId)) ?? "—" },
+            { header: "Task ID", cell: (r) => <strong title={r.title}>{r.code}</strong> },
+            { header: "Project ID", cell: (r) => <span title={byId.get(String(r.projectId))?.name}>{byId.get(String(r.projectId))?.code ?? "—"}</span> },
+            { header: "Milestone", cell: (r) => <span className="block max-w-[9rem] truncate" title={milestoneTitle.get(String(r.milestoneId))}>{milestoneTitle.get(String(r.milestoneId)) ?? "—"}</span> },
             { header: "Assigned", cell: (r) => r.assigneeCode || "—" },
             { header: "Due", cell: (r) => <span>{formatDay(r.dueDate)}{r.dueDate && r.dueDate < today && (r.status === "not-started" || r.status === "in-progress") && <span className="ml-1"><Badge tone="danger">Overdue</Badge></span>}</span> },
             { header: "Hours", cell: (r) => (r.estimatedHours ? hoursLabel(r.estimatedHours) : "—") },
@@ -134,8 +136,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               cell: (r) => {
                 const project = byId.get(String(r.projectId));
                 const milestone = milestoneById.get(String(r.milestoneId));
-                if (!project || !milestone || !canManageDepartment(user.role, project.type as ProjectType, r.department as Department)) return "—";
-                const view = { id: String(r._id), code: r.code, title: r.title, priority: r.priority, assigneeCode: r.assigneeCode, startDate: r.startDate ?? "", dueDate: r.dueDate ?? "", description: richToHtml(r.description ?? ""), status: r.status, estimatedHours: r.estimatedHours ?? 0 };
+                if (!project || !milestone || !canManageDepartment(projectRole(user), project.type as ProjectType, r.department as Department)) return "—";
+                const view = { id: String(r._id), code: r.code, title: r.title, priority: r.priority, assigneeCode: r.assigneeCode, startDate: r.startDate ?? "", dueDate: r.dueDate ?? "", description: richToHtml(r.description ?? ""), status: r.status, estimatedHours: r.estimatedHours ?? 0, taskType: r.taskType ?? "" };
                 return (
                   <span className="flex items-center gap-2">
                     <DialogButton label="Edit task" title="Edit task" subtitle={`${r.code} · ${r.title}`} icon={<Pencil className="h-4 w-4" />}>

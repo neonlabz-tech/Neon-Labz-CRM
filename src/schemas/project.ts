@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ISO_DATE } from "@/lib/dates";
 import { DEPARTMENTS, PROJECT_STATUS, PROJECT_TYPES } from "@/lib/projects";
+import { TASK_TYPES } from "@/lib/task-type";
 
 const day = z.union([z.literal(""), z.string().regex(ISO_DATE, "Choose a valid date.")]).default("");
 const start = z.string({ error: "Choose a start date." }).regex(ISO_DATE, "Choose a start date.");
@@ -55,10 +56,13 @@ export const taskSchema = z
     assigneeCode: z.string().trim().toUpperCase().default(""),
     startDate: day,
     dueDate: day,
+    /** Super Admin only: the day the work was really finished, for work done before it was added. */
+    finishedOn: day,
     description: z.string().trim().max(12000).default(""),
     estimatedHours: z.coerce.number("Enter the hours (0 if it takes only minutes).").min(0, "Hours cannot be negative.").max(200, "That is too many hours."),
     estimatedMinutes: z.coerce.number("Enter the minutes.").int("Minutes must be a whole number.").min(0, "Minutes are 0 to 59.").max(59, "Minutes are 0 to 59.").default(0),
     status: z.enum(["not-started", "in-progress", "completed", "waiting", "done"]).default("not-started"),
+    taskType: z.string().trim().refine((v) => v === "" || TASK_TYPES.some(([id]) => id === v), "Choose a task type from the list.").optional(),
   })
   .refine(ordered, { path: ["dueDate"], message: "Due date cannot be before the start date." })
   .refine((v) => v.estimatedHours * 60 + v.estimatedMinutes >= 5, { path: ["estimatedHours"], message: "Enter the estimated time (at least 5 minutes)." })

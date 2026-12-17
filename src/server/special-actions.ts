@@ -8,7 +8,8 @@ import { clientCode, nextSeq } from "@/lib/counters";
 import { connectDb } from "@/lib/db";
 import { done, fail, invalid } from "@/lib/form";
 import { quoteFigures } from "@/lib/money";
-import { notifyRole } from "@/lib/notify";
+import { notifyRole, notifyUsers } from "@/lib/notify";
+import { otherUsernames, teamLeadUsernames } from "@/lib/project-access";
 import { cleanRich, richHasText } from "@/lib/rich-text";
 import { infoSchema } from "@/schemas/marketing";
 import { specialClientSchema, specialProposalSchema, specialQuoteSchema, specialSrsSchema } from "@/schemas/special";
@@ -75,42 +76,83 @@ export async function deleteSpecialClientAction(id: string): Promise<ActionState
 }
 
 /**
+ * Take a special client back from one of the people it was sent to (PM, MD, the team lead or the Other team), so who has it can be changed.
+ * Nobody is notified. The Clients record the PM and MD work from stays; only its work type follows who is left.
+ */
+export async function unsendSpecialClientAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireAction("special.manage");
+  const id = String(formData.get("id") ?? "");
+  const target = String(formData.get("target") ?? "");
+  if (!isValidObjectId(id)) return fail("That client was not found.");
+  if (!["pm", "marketing", "lead", "other"].includes(target) && !/^fl:[A-Z]{2,3}_\d{3}$/.test(target)) return fail("Choose who to take it back from.");
+  await connectDb();
+  const client = await SpecialClient.findById(id).lean();
+  if (!client) return fail("That client was not found.");
+  const sentTo = (client.sentTo ?? []).filter((r) => r !== target);
+  await SpecialClient.updateOne({ _id: id }, { sentTo });
+  const parts = sentTo.filter((r) => r === "pm" || r === "marketing");
+  if ((target === "pm" || target === "marketing") && client.clientCode && parts.length) {
+    await Client.updateOne({ code: client.clientCode }, { workType: parts.length > 1 ? "both" : parts[0] === "marketing" ? "marketing" : "software" });
+  }
+  await writeAudit(user.username, "special.client.unsent", { code: client.code, name: client.name, from: target });
+  refresh();
+  revalidatePath("/clients");
+  const label = target === "pm" ? "the PM" : target === "marketing" ? "the MD" : target === "lead" ? "the team lead" : target.startsWith("fl:") ? target.slice(3) : "the Other team";
+  return done(`${client.name} taken back from ${label}.`);
+}
+
+/**
  * The Super Admin sends a special client to the PM, the MD or both. They are notified, and a Clients record is made
  * so they can start the project and its milestones through the normal flow.
+ * It can also go to the team lead or to the Other team (freelancers): they are only notified and shown under "Sent to";
+ * the PM or the Super Admin still starts the project and adds them to its team.
  */
 export async function sendSpecialClientAction(_: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireAction("special.manage");
   const id = String(formData.get("id") ?? "");
   const target = String(formData.get("target") ?? "");
   if (!isValidObjectId(id)) return fail("That client was not found.");
-  if (target !== "pm" && target !== "marketing" && target !== "both") return fail("Choose who to send it to.");
+  if (!["pm", "marketing", "both", "lead", "other", "freelancers"].includes(target)) return fail("Choose who to send it to.");
   await connectDb();
   const client = await SpecialClient.findById(id).lean();
   if (!client) return fail("That client was not found.");
 
-  const roles: ("pm" | "marketing")[] = target === "both" ? ["pm", "marketing"] : [target];
-  const sentTo = [...new Set([...(client.sentTo ?? []), ...roles])];
-  const workType = sentTo.length > 1 ? "both" : sentTo[0] === "marketing" ? "marketing" : "software";
+  const roles: ("pm" | "marketing")[] = target === "both" ? ["pm", "marketing"] : target === "pm" || target === "marketing" ? [target] : [];
+  // "freelancers": only the freelancers ticked (they must be in an Other department); stored as "fl:EMP_008".
+  const freelancers = new Set(await otherUsernames());
+  const picked = target === "freelancers" ? [...new Set(formData.getAll("people").map(String))].filter((u) => freelancers.has(u)) : [];
+  if (target === "freelancers" && !picked.length) return fail("Tick at least one freelancer.");
+  const extra = target === "lead" || target === "other" ? [target] : picked.map((u) => `fl:${u}`);
+  const sentTo = [...new Set([...(client.sentTo ?? []), ...roles, ...extra])];
+  const parts = sentTo.filter((r) => r === "pm" || r === "marketing");
+  const workType = parts.length > 1 ? "both" : parts[0] === "marketing" ? "marketing" : "software";
 
   let code = client.clientCode ?? "";
-  if (code && (await Client.exists({ code }))) {
-    await Client.updateOne({ code }, { workType });
-  } else {
-    code = clientCode(await nextSeq("client"));
-    await Client.create({
-      code, name: client.name, email: client.email, phone: client.phone, address: client.address, contactName: client.contact,
-      service: `Special client · ${client.type}`, workType, leadId: client.code, salesOwner: UNASSIGNED, specialId: id,
-    });
+  // Only the PM and the MD get a Clients record to start the project from; the team lead and the Other team are just told.
+  if (roles.length) {
+    if (code && (await Client.exists({ code }))) {
+      await Client.updateOne({ code }, { workType });
+    } else {
+      code = clientCode(await nextSeq("client"));
+      await Client.create({
+        code, name: client.name, email: client.email, phone: client.phone, address: client.address, contactName: client.contact,
+        service: `Special client · ${client.type}`, workType, leadId: client.code, salesOwner: UNASSIGNED, specialId: id,
+      });
+    }
   }
-  await SpecialClient.updateOne({ _id: id }, { sentTo, sentAt: new Date(), clientCode: code });
+  await SpecialClient.updateOne({ _id: id }, { sentTo, sentAt: new Date(), ...(code ? { clientCode: code } : {}) });
 
   const text = `${user.username} sent you ${client.name} (${client.code}). Open Clients to start the project and add its milestones.`;
   for (const role of roles) await notifyRole(role, text, "/clients");
-  await writeAudit(user.username, "special.client.sent", { code: client.code, name: client.name, to: roles.join(",") });
+  const heads = `${user.username} sent ${client.name} (${client.code}) to your team. You will be added to its project team when the project starts.`;
+  if (target === "lead") await notifyUsers(await teamLeadUsernames(), heads, "/notifications");
+  if (target === "other") await notifyUsers([...freelancers], heads, "/notifications");
+  if (target === "freelancers") await notifyUsers(picked, heads, "/notifications");
+  await writeAudit(user.username, "special.client.sent", { code: client.code, name: client.name, to: [...roles, ...extra].join(",") });
   refresh();
   revalidatePath("/clients");
-  const names = roles.map((r) => (r === "pm" ? "PM" : "MD")).join(" and ");
-  return done(`${client.name} sent to ${names}.`);
+  const label = (r: string) => (r === "pm" ? "PM" : r === "marketing" ? "MD" : r === "lead" ? "the team lead" : r.startsWith("fl:") ? r.slice(3) : "the Other team");
+  return done(`${client.name} sent to ${[...roles, ...extra].map(label).join(" and ")}.`);
 }
 
 /* ---------- Client info ---------- */

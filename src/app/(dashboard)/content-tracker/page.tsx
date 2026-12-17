@@ -46,7 +46,7 @@ export default async function ContentTrackerPage({ searchParams }: { searchParam
           rowKey={(r) => String(r._id)}
           rowHref={(r) => `/content-tracker/${r.code}`}
           columns={[
-            { header: "Project", cell: (r) => <span><strong>{r.name}</strong><span className="block text-xs font-normal text-muted">{r.code}</span></span> },
+            { header: "Project ID", cell: (r) => <strong title={r.name}>{r.code}</strong> },
             { header: "Client", cell: (r) => `${r.clientName} · ${r.clientCode}` },
             { header: "Planned posts", cell: (r) => planned(r.clientCode) },
             { header: "Approved", cell: (r) => stat(r.code)?.approved ?? 0 },

@@ -41,7 +41,7 @@ export default async function MyHistoryPage({ searchParams }: { searchParams: Pr
         <EmptyState title="No activity in this period" text="Calls, leads, quotations and approved payments appear here as you work." />
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
+          <table className="border-collapse [&_td]:border [&_th]:border [&_td]:border-[#d9d2ee] [&_th]:border-[#d9d2ee] w-full text-left text-sm">
             <thead className="border-b border-line bg-canvas text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr><th className={th}>Date</th><th className={th}>Calls made</th><th className={th}>New leads</th><th className={th}>Quotations</th><th className={th}>Approved payments</th><th className={th}>Sales (LKR)</th><th className={th}>Commission</th></tr>
             </thead>
@@ -70,7 +70,7 @@ export default async function MyHistoryPage({ searchParams }: { searchParams: Pr
         <p className="text-sm text-muted">Your monthly commission and whether it has been paid appear here.</p>
       ) : (
         <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
+          <table className="border-collapse [&_td]:border [&_th]:border [&_td]:border-[#d9d2ee] [&_th]:border-[#d9d2ee] w-full text-left text-sm">
             <thead className="border-b border-line bg-canvas text-[11px] font-bold uppercase tracking-wider text-muted">
               <tr><th className={th}>Month</th><th className={th}>Approved sales</th><th className={th}>Commission earned</th><th className={th}>Paid</th><th className={th}>To receive</th><th className={th}>Status</th></tr>
             </thead>

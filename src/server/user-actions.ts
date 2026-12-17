@@ -5,25 +5,13 @@ import { connectDb } from "@/lib/db";
 import { requireAction, verifyPassword } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
 import { done, fail, invalid } from "@/lib/form";
-import { createLogin, passwordFields } from "@/lib/accounts";
+import { passwordFields } from "@/lib/accounts";
 import { open } from "@/lib/secrets";
 import { roleFromUsername } from "@/lib/permissions";
-import { createUserSchema, profileSchema } from "@/schemas/user";
 import { MIN_PASSWORD } from "@/schemas/auth";
 import { User } from "@/models/user";
 import { PasswordReset } from "@/models/password-reset";
 import type { ActionState } from "@/types";
-
-export async function createUserAction(_: ActionState, formData: FormData): Promise<ActionState> {
-  const admin = await requireAction("users.manage");
-  const parsed = createUserSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return invalid(parsed.error);
-  await connectDb();
-  const username = await createLogin(parsed.data.role, parsed.data.fullName, parsed.data.password);
-  await writeAudit(admin.username, "user.created", { username });
-  revalidatePath("/users");
-  return done(`${username} was created. Share the temporary password privately.`);
-}
 
 /** The Super Admin must give their own password before a login is shown or changed. */
 async function adminConfirmed(admin: { username: string }, password: string): Promise<boolean> {
@@ -83,16 +71,14 @@ export async function deleteUserAction(username: string): Promise<ActionState> {
   return done(`${username} was deleted.`);
 }
 
-export async function updateProfileAction(_: ActionState, formData: FormData): Promise<ActionState> {
+/** The Super Admin makes an employee a team lead (they plan milestones and tasks on their projects), or takes it away. */
+export async function setTeamLeadAction(username: string, on: boolean): Promise<ActionState> {
   const admin = await requireAction("users.manage");
-  const parsed = profileSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return invalid(parsed.error);
   await connectDb();
-  if (await User.exists({ email: parsed.data.email, username: { $ne: admin.username } })) {
-    return { ok: false, message: "That email is already used by another account.", errors: { email: "That email is already used by another account." } };
-  }
-  await User.updateOne({ username: admin.username }, parsed.data);
-  await writeAudit(admin.username, "profile.updated");
-  revalidatePath("/account");
-  return done("Profile saved. Password reset emails will go to this address.");
+  // strict: false so it is saved even when a dev server still holds the old model without this field.
+  const result = await User.updateOne({ username, role: "employee" }, { $set: { teamLead: on } }, { strict: false });
+  if (!result.matchedCount) return fail("Only employee logins can be team leads.");
+  await writeAudit(admin.username, on ? "user.teamlead.on" : "user.teamlead.off", { username });
+  revalidatePath("/users");
+  return done(on ? `${username} is now a team lead. They get it the next time the page loads.` : `${username} is no longer a team lead.`);
 }

@@ -3,13 +3,14 @@ import { DialogButton } from "@/components/ui/dialog-button";
 import { RichText } from "@/components/ui/rich-text";
 import { ActionForm } from "@/components/ui/form";
 import { addDays, todayISO } from "@/lib/dates";
+import { TASK_TYPES } from "@/lib/task-type";
 import { PRIORITY, taskStatusKeys, TASK_STATUS } from "@/lib/projects";
 import { requestExtensionAction } from "@/server/extension-actions";
 import { saveTaskAction } from "@/server/task-actions";
 
 export type TaskView = {
   id: string; code: string; title: string; priority: string; assigneeCode: string; startDate: string; dueDate: string;
-  description: string; status: string; estimatedHours: number;
+  description: string; status: string; estimatedHours: number; taskType?: string;
 };
 type Props = { projectCode: string; milestoneId: string; task?: TaskView; employees: { username: string; label: string }[]; manager: boolean; department?: string; superAdmin?: boolean; minDate?: string; maxDate?: string };
 
@@ -31,6 +32,12 @@ export function TaskForm({ projectCode, milestoneId, task, employees, manager, d
       <SelectField label="Status" name="status" defaultValue={task?.status ?? "not-started"}>
         {statuses.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </SelectField>
+      {department === "marketing" && (
+        <SelectField label="Task type" name="taskType" defaultValue={task?.taskType ?? ""}>
+          <option value="">Pick from the title</option>
+          {TASK_TYPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </SelectField>
+      )}
       {manager && (
         <SelectField label="Assigned to" name="assigneeCode" defaultValue={task?.assigneeCode ?? ""}>
           <option value="">Nobody yet</option>
@@ -39,6 +46,7 @@ export function TaskForm({ projectCode, milestoneId, task, employees, manager, d
       )}
       <Field label="Start" name="startDate" type="date" defaultValue={task?.startDate} min={minDate || undefined} max={maxDate || undefined} />
       <Field label="Due" name="dueDate" type="date" defaultValue={task?.dueDate} min={minDate || undefined} max={superAdmin ? undefined : maxDate || undefined} readOnly={dueLocked} />
+      {superAdmin && <div className="sm:col-span-2"><Field label="Finished on (only for work done earlier)" name="finishedOn" type="date" max={todayISO()} /><p className="mt-1 text-xs text-muted">Needs the status Done. Leave empty to use today.</p></div>}
       {dueLocked && <p className="text-xs text-warning sm:col-span-2">The due date can only be changed up to 2 days before it. Ask the Super Admin to change it.</p>}
       <div className="grid grid-cols-2 gap-3 sm:col-span-2">
         <Field label="Estimated hours" name="estimatedHours" type="number" step="1" min="0" max="200" required defaultValue={task ? String(Math.floor(Math.round((task.estimatedHours || 0) * 60) / 60)) : ""} placeholder="e.g. 2" />

@@ -11,7 +11,7 @@ type SubTab = { href: string; label: string; scoped?: boolean };
  * In the Super Admin's PM / MD area, `scoped` tabs carry the team (pm=PM or pm=MD) so the page shows only that team's work;
  * a chosen account of the same team is kept when moving between tabs.
  */
-export function SubNav({ tabs, prefix = false, scope = "" }: { tabs: SubTab[]; prefix?: boolean; scope?: "PM" | "MD" | "" }) {
+export function SubNav({ tabs, prefix = false, scope = "" }: { tabs: SubTab[]; prefix?: boolean; scope?: "PM" | "MD" | "OTHER" | "LEAD" | "HR" | "" }) {
   const path = usePathname();
   const params = useSearchParams();
   const keep = [...params].filter(([key]) => key === "own" || key === "pm" || key === "md");

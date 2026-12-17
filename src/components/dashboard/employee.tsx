@@ -5,6 +5,7 @@ import { addDays, hoursLabel, todayISO } from "@/lib/dates";
 import { MONTHS, readPeriod } from "@/lib/finance";
 import type { SearchParams } from "@/lib/pagination";
 import { TASK_STATUS } from "@/lib/projects";
+import { lateTasksOf } from "@/lib/productivity";
 import { historyProjectIds } from "@/lib/project-access";
 import { Project } from "@/models/project";
 import { Task } from "@/models/task";
@@ -23,20 +24,21 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
   const undated: object = { startDate: { $in: ["", null] }, dueDate: { $in: ["", null] }, createdAt: time };
   // Tasks of projects in History stay out of the dashboard.
   const tasks = await Task.find({ assigneeCode: username, projectId: { $nin: await historyProjectIds() }, ...(prefix ? { $or: [...(dateIn(prefix, "startDate", "dueDate").$or as object[]), { completedAt: time }, { doneAt: time }, undated] } : {}) })
-    .select("title projectId status dueDate completedAt doneAt").limit(500).lean();
+    .select("code title projectId status dueDate completedAt doneAt").limit(500).lean();
   const projects = await Project.find({ _id: { $in: [...new Set(tasks.map((t) => String(t.projectId)))] } }).select("name owner").lean();
   const projectName = new Map(projects.map((p) => [String(p._id), p.name]));
 
   // Today's plan: what is still open and due today or earlier, plus anything already in progress, most urgent first.
   const plan = await Task.find({ assigneeCode: username, projectId: { $nin: await historyProjectIds() }, status: { $in: ["not-started", "in-progress"] }, $or: [{ dueDate: { $ne: "", $lte: today } }, { status: "in-progress" }] })
-    .select("title projectId status dueDate estimatedHours").sort({ dueDate: 1 }).limit(30).lean();
+    .select("code title projectId status dueDate estimatedHours").sort({ dueDate: 1 }).limit(30).lean();
   const planProjects = new Map((await Project.find({ _id: { $in: [...new Set(plan.map((t) => String(t.projectId)))] } }).select("name").lean()).map((p) => [String(p._id), p.name]));
   const unestimated = plan.filter((t) => !t.estimatedHours).length;
 
   const done = tasks.filter((t) => finished(t.status));
   const percent = tasks.length ? Math.round((done.length / tasks.length) * 100) : 0;
   const open = tasks.filter((t) => !finished(t.status));
-  const overdue = open.filter((t) => t.dueDate && t.dueDate < today);
+  // The same late tasks as the score popup (last 30 days, including tasks finished late), so the two numbers always agree.
+  const lateCount = (await lateTasksOf(username)).length;
   const soon = open.filter((t) => t.dueDate >= today && t.dueDate <= addDays(today, 3)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const count = (status: string) => tasks.filter((t) => t.status === status).length;
 
@@ -52,7 +54,7 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
 
   const list = (rows: typeof tasks, tag: string, tone: "danger" | "brand") => rows.map((task) => (
     <li key={String(task._id)} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-      <span><strong>{task.title}</strong><span className="block text-muted">{projectName.get(String(task.projectId)) ?? "Project"} · {task.dueDate}</span></span>
+      <span><strong>{task.title}</strong><span className="block text-muted"><span className="font-semibold text-ink">{task.code}</span> · {projectName.get(String(task.projectId)) ?? "Project"} · {task.dueDate}</span></span>
       <Badge tone={tone}>{tag}</Badge>
     </li>
   ));
@@ -66,7 +68,7 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
         { label: "Assigned tasks", value: tasks.length },
         { label: TASK_STATUS["not-started"], value: count("not-started") },
         { label: TASK_STATUS["in-progress"], value: count("in-progress") },
-        { label: "Overdue", value: overdue.length },
+        { label: "Late tasks", value: lateCount },
       ]} />
       <Panel title="Today's plan" empty={plan.length ? undefined : "Nothing is due today. Pick up your next task."}>
         {plan.length > 0 && (
@@ -75,7 +77,7 @@ export async function EmployeeDashboard({ username, name, sp }: { username: stri
             <ul className="divide-y divide-line">
               {plan.map((task) => (
                 <li key={String(task._id)} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                  <span><strong>{task.title}</strong><span className="block text-muted">{planProjects.get(String(task.projectId)) ?? "Project"} · due {task.dueDate || "–"} · {task.estimatedHours ? hoursLabel(task.estimatedHours) : "no estimate"}</span></span>
+                  <span><strong>{task.title}</strong><span className="block text-muted"><span className="font-semibold text-ink">{task.code}</span> · {planProjects.get(String(task.projectId)) ?? "Project"} · due {task.dueDate || "–"} · {task.estimatedHours ? hoursLabel(task.estimatedHours) : "no estimate"}</span></span>
                   <Badge tone={task.dueDate && task.dueDate < today ? "danger" : "brand"}>{task.dueDate && task.dueDate < today ? "Overdue" : task.status === "in-progress" ? "In progress" : "Today"}</Badge>
                 </li>
               ))}

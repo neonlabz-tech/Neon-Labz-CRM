@@ -16,7 +16,8 @@ export const viewport: Viewport = { themeColor: "#7a2bf0" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={font.variable}>
-      <body className="font-sans">
+      {/* Some browser extensions add attributes to <body> before React loads; that is not an error in this app. */}
+      <body className="font-sans" suppressHydrationWarning>
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

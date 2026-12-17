@@ -1,23 +1,25 @@
 "use server";
 
 import mongoose from "mongoose";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { writeAudit } from "@/lib/audit";
 import { requireAction } from "@/lib/auth";
 import { canReviewTask, reviewerRoles } from "@/lib/company-review";
 import { connectDb } from "@/lib/db";
 import { done, fail, invalid } from "@/lib/form";
 import { notifyRole, notifyUsers } from "@/lib/notify";
+import { escapeRegex } from "@/lib/pagination";
 import { marketingUsernames, otherUsernames } from "@/lib/project-access";
 import { cleanRich } from "@/lib/rich-text";
 import { CompanyItem } from "@/models/company-item";
+import { Notice } from "@/models/notice";
 import { User } from "@/models/user";
 import { companyTaskSchema } from "@/schemas/company-task";
 import type { ActionState } from "@/types";
 
 const PEOPLE = ["employee", "pm", "marketing", "sales"] as const;
 const NOT_FOUND = "That task was not found.";
-const refresh = () => { revalidatePath("/company-tasks"); revalidatePath("/my-work"); };
+const refresh = () => { revalidatePath("/company-tasks"); revalidatePath("/my-work"); revalidateTag("company-open-tasks", "max"); };
 const ok = (id: string) => mongoose.isValidObjectId(id);
 
 /** The role of the person who took a task and whether they are on the marketing side, to know who reviews it. */
@@ -52,8 +54,13 @@ export async function deleteCompanyTaskAction(id: string): Promise<ActionState> 
   const admin = await requireAction("company.manage");
   if (!ok(id)) return fail(NOT_FOUND);
   await connectDb();
-  const removed = await CompanyItem.findByIdAndDelete(id).select("title").lean();
+  const removed = await CompanyItem.findByIdAndDelete(id).select("title legacyId").lean();
   if (!removed) return fail(NOT_FOUND);
+  // A task copied over from the old company milestones would be copied again at every server start (the live site too, until it has this fix).
+  // So the old record it came from is erased as well; nothing is left to copy.
+  if (removed.legacyId) await mongoose.connection.db?.collection("companytasks").deleteOne({ _id: removed.legacyId }).catch(() => undefined);
+  // Its "New company task" notifications go too, so nobody is pointed at a task that is gone.
+  await Notice.deleteMany({ link: "/company-tasks", text: { $regex: `^New company task: ${escapeRegex(removed.title)}\\.` } }).catch(() => undefined);
   await writeAudit(admin.username, "company.task.deleted", { title: removed.title });
   refresh();
   return done("Task deleted.");
@@ -70,7 +77,7 @@ export async function takeCompanyTaskAction(id: string): Promise<ActionState> {
   if (!result.modifiedCount) return fail(task?.takers.some((t) => t.username === user.username) ? "You already took this task." : "All the places on this task are taken.");
   await notifyRole("superadmin", `${user.username} took the company task “${task?.title ?? ""}”.`, "/company-tasks");
   refresh();
-  return done("It is yours now. It is also in My work.");
+  return done("It is yours now. It is also in My projects & tasks.");
 }
 
 /** Give a task back, as long as it has not been sent for review. */

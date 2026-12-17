@@ -38,16 +38,6 @@ export async function savePackageAction(_: ActionState, formData: FormData): Pro
   redirect("/packages");
 }
 
-export async function setPackageStatusAction(id: string, status: "active" | "archived"): Promise<ActionState> {
-  const user = await requireAction("packages.manage");
-  await connectDb();
-  const result = await Package.updateOne({ _id: id }, { status });
-  if (!result.matchedCount) return fail("That package was not found.");
-  await writeAudit(user.username, status === "archived" ? "package.archived" : "package.restored", { id });
-  revalidatePath("/packages");
-  return done(status === "archived" ? "Package archived." : "Package is active again.");
-}
-
 export async function duplicatePackageAction(id: string): Promise<ActionState> {
   const user = await requireAction("packages.manage");
   await connectDb();

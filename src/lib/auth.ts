@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import { connectDb } from "./db";
 import { env } from "./env";
 import { writeAudit } from "./audit";
-import { can, isHr, type Action, type Role } from "./permissions";
+import { can, isHr, isTeamLead, type Action, type Role } from "./permissions";
 import { User } from "@/models/user";
 import type { SessionUser } from "@/types";
 
@@ -50,7 +50,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   }
   await connectDb();
   const user = await User.findOne({ username, active: true })
-    .select("username role fullName email mustChangePassword")
+    .select("username role fullName email mustChangePassword teamLead")
     .lean();
   if (!user) return null;
   return {
@@ -60,6 +60,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     email: user.email ?? "",
     mustChangePassword: user.mustChangePassword,
     hr: user.role === "employee" && isHr(user.username),
+    lead: user.role === "employee" && (isTeamLead(user.username) || Boolean(user.teamLead)),
   };
 });
 
@@ -71,7 +72,7 @@ export async function requireUser(): Promise<SessionUser> {
 
 export async function requireAction(action: Action): Promise<SessionUser> {
   const user = await requireUser();
-  if (!can(user.role, action, user.hr)) {
+  if (!can(user.role, action, user.hr, user.lead)) {
     await writeAudit(user.username, "permission.denied", { action });
     notFound();
   }

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { NoticeLink } from "@/components/notice-row";
 import { Card } from "@/components/ui/card";
@@ -14,7 +15,6 @@ import { markNoticesReadAction } from "@/server/notice-actions";
 import { Notice } from "@/models/notice";
 import { StartDay } from "@/components/start-day";
 import { requireUser } from "@/lib/auth";
-import { ATTENDANCE_ROLES } from "@/lib/attendance";
 import { connectDb } from "@/lib/db";
 
 export const metadata = { title: "Dashboard" };
@@ -44,6 +44,8 @@ async function Notices({ username }: { username: string }) {
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser();
   const sp = await searchParams;
+  // Only the Super Admin, Sales and HR logins have a dashboard; everyone else starts on Productivity.
+  if (!user.hr && (user.role === "employee" || user.role === "pm" || user.role === "marketing")) redirect("/productivity");
   const name = user.fullName || user.username;
   const board = {
     superadmin: <AdminDashboard username={user.username} sp={sp} />,
@@ -55,7 +57,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }[user.role];
   return (
     <>
-      {(ATTENDANCE_ROLES as readonly string[]).includes(user.role) && <Suspense fallback={null}><StartDay username={user.username} /></Suspense>}
+      {/* Start/End my day is on the Productivity page for everyone but sales, who have no Productivity page. */}
+      {user.role === "sales" && <Suspense fallback={null}><StartDay username={user.username} /></Suspense>}
       {board}
       {/* The Project Manager and employees read these on the Notifications page, so the card is not repeated on their dashboard. */}
       {user.role !== "pm" && user.role !== "employee" && <Notices username={user.username} />}

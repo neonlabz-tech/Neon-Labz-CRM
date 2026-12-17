@@ -14,7 +14,7 @@ import { param, type SearchParams } from "@/lib/pagination";
 import { connectDb } from "@/lib/db";
 import { activeEmployees, hiddenWorkFor, marketingUsernames, otherUsernames, employeeOnMilestone, findProject, withoutHiddenWork } from "@/lib/project-access";
 import { can } from "@/lib/permissions";
-import { canEditProjectShell, canManageDepartment, partsLine, PROJECT_STATUS, visibleStatus, type Department, type ProjectType } from "@/lib/projects";
+import { canEditProjectShell, canManageDepartment, projectRole, partsLine, PROJECT_STATUS, visibleStatus, type Department, type ProjectType } from "@/lib/projects";
 import { Milestone } from "@/models/milestone";
 import { Task } from "@/models/task";
 import { updateProjectAction } from "@/server/project-actions";
@@ -50,8 +50,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const mixedPool = employees.map((e) => ({ ...e, label: `${e.label} · ${others.has(e.username) ? "Other" : marketingSet.has(e.username) ? "Marketing" : "Software"}` }));
   const type = project.type as ProjectType;
   const editShell = canEditProjectShell(user.role, type);
-  const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type, d));
-  const isEmployee = user.role === "employee";
+  const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(projectRole(user), type, d));
+  const isEmployee = user.role === "employee" && !user.lead;
   // The Project Manager works with the software part and Marketing with the marketing part; the Super Admin sees both.
   const sees = (d: Department) => isEmployee || user.role === "superadmin" || lanes.includes(d);
   const allowedMilestones = isEmployee || fromWork ? milestones.filter((m) => employeeOnMilestone(user.username, { assignees: m.assignees, department: m.department }, project)) : milestones.filter((m) => sees(m.department as Department));
@@ -109,7 +109,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       )}
 
       {lanes.length > 0 && !isEmployee && !fromWork && <div className="mb-3 flex justify-end"><BulkUpload projectCode={project.code} /></div>}
-      <MilestonesBoard projectStart={project.startDate} projectDue={project.dueDate} projectCode={project.code} type={type} role={user.role} username={user.username} milestones={shownMilestones} tasks={tasks} lanes={lanes} software={softwareEmployees} marketing={marketingEmployees} mixed={lanes.length > 1 ? mixedPool : poolFor(lanes[0] ?? "software")} />
+      <MilestonesBoard projectStart={project.startDate} projectDue={project.dueDate} projectCode={project.code} type={type} role={projectRole(user)} username={user.username} milestones={shownMilestones} tasks={tasks} lanes={lanes} software={softwareEmployees} marketing={marketingEmployees} mixed={lanes.length > 1 ? mixedPool : poolFor(lanes[0] ?? "software")} />
     </>
   );
 }

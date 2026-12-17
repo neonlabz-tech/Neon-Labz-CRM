@@ -81,7 +81,7 @@ function TrackerRow({ row, projectCode, assignees, types, onNewType, change }: {
         {adding ? (
           <div className="flex gap-1">
             <input autoFocus value={newType} onChange={(e) => setNewType(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addType(); } if (e.key === "Escape") setAdding(false); }} placeholder="New type" maxLength={40} aria-label="New content type" className={control} />
-            <button type="button" onClick={() => void addType()} disabled={busy || newType.trim().length < 2} className="h-9 rounded-lg bg-[#873CFF] px-3 text-xs font-semibold text-white disabled:opacity-50">Add</button>
+            <button type="button" onClick={() => void addType()} disabled={busy || newType.trim().length < 2} className="brand-gradient h-9 rounded-lg px-3 text-xs font-semibold text-white disabled:opacity-50">Add</button>
             <button type="button" onClick={() => setAdding(false)} className="h-9 rounded-lg border border-line px-2 text-xs">✕</button>
           </div>
         ) : (
@@ -162,7 +162,7 @@ function TypeLine({ item, onDone }: { item: TypeItem; onDone: (next: { id: strin
         {editing ? (
           <>
             <input autoFocus value={name} maxLength={40} aria-label={`Rename ${item.name}`} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void rename(); } if (e.key === "Escape") { setName(item.name); setEditing(false); } }} className={cn(control, "max-w-56")} />
-            <button type="button" disabled={busy} onClick={() => void rename()} className="h-9 rounded-lg bg-[#873CFF] px-3 text-xs font-semibold text-white disabled:opacity-50">Save</button>
+            <button type="button" disabled={busy} onClick={() => void rename()} className="brand-gradient h-9 rounded-lg px-3 text-xs font-semibold text-white disabled:opacity-50">Save</button>
             <button type="button" onClick={() => { setName(item.name); setEditing(false); setError(""); }} className="h-9 rounded-lg border border-line px-3 text-xs">Cancel</button>
           </>
         ) : confirm ? (
