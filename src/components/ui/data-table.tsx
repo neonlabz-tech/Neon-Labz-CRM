@@ -4,8 +4,8 @@ import { ScrollBox } from "./scroll-box";
 
 /** Shared look for every table, including the few written by hand. */
 export const tableStyles = {
-  shell: "overflow-x-auto overflow-y-hidden rounded-2xl border border-line bg-white shadow-[0_1px_3px_rgba(28,33,66,0.06)]",
-  table: "w-full text-left text-xs",
+  shell: "overflow-x-auto overflow-y-hidden rounded-2xl border border-[#cfc7e6] bg-white shadow-[0_1px_3px_rgba(28,33,66,0.06)]",
+  table: "w-full border-collapse text-left text-xs [&_td]:border [&_th]:border [&_td]:border-[#d9d2ee] [&_th]:border-[#d9d2ee]",
   head: "border-b border-line bg-canvas text-[11px] font-bold uppercase tracking-wider text-muted",
   th: "sticky top-0 z-10 whitespace-nowrap bg-canvas px-6 py-4",
   body: "divide-y divide-line/70",

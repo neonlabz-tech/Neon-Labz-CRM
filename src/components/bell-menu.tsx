@@ -50,7 +50,7 @@ export function BellMenu({ unread, items }: { unread: number; items: Item[] }) {
         {shown > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white ring-2 ring-white">{shown > 99 ? "99+" : shown}</span>}
       </button>
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-line bg-white shadow-xl">
+        <div className="absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-line bg-white shadow-[0_24px_60px_rgba(46,16,101,0.40),0_8px_20px_rgba(46,16,101,0.25)]">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <p className="font-semibold">Notifications</p>
             {shown > 0 && <button type="button" onClick={readAll} className="text-xs font-semibold text-brand-700 hover:underline">Mark all as read</button>}

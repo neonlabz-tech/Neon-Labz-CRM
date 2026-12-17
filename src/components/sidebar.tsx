@@ -3,21 +3,34 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, Wallet, X } from "lucide-react";
+import { useState, type ComponentType } from "react";
+import { Crown, HeartHandshake, Laptop, BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, Wallet, X } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { LogoDecor } from "@/components/festive-decor";
 import { logoutAction } from "@/server/auth-actions";
 import { activeItem, type IconName, type NavGroup } from "@/lib/nav";
 
+/** A bullseye with a dart, drawn like the other (Lucide) icons: 24-grid, 2px round strokes, current colour. */
+function TargetArrow({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <circle cx="11" cy="13" r="8" />
+      <circle cx="11" cy="13" r="4.5" />
+      <circle cx="11" cy="13" r="0.6" />
+      <path d="M11 13 L20.5 3.5" />
+      <path d="M15.2 6.2 L17.8 8.8 M17.2 4.2 L19.8 6.8" />
+    </svg>
+  );
+}
+
 const ICONS = {
   dashboard: LayoutDashboard, users: UserCog, audit: ShieldCheck, account: UserRound, leads: PhoneCall, quotes: FileText,
-  search: Search, payments: Wallet, approvals: BadgeCheck, clients: Briefcase, packages: Package, projects: FolderKanban, work: ListChecks, info: ClipboardList, hrms: UsersRound, issues: Bug, reports: FileText, mreports: ChartColumn, productivity: Gauge, activity: Activity, finance: HandCoins, plans: CalendarRange, notifications: Bell,
-} satisfies Record<IconName, typeof LayoutDashboard>;
+  search: Search, payments: Wallet, approvals: BadgeCheck, clients: Briefcase, packages: Package, projects: FolderKanban, work: ListChecks, info: ClipboardList, hrms: UsersRound, issues: Bug, reports: FileText, mreports: ChartColumn, productivity: Gauge, activity: Activity, finance: HandCoins, plans: CalendarRange, notifications: Bell, milestones: TargetArrow, freelance: Laptop, teamlead: Crown, hrteam: HeartHandshake,
+} satisfies Record<IconName, ComponentType<{ className?: string }>>;
 
-type Props = { groups: NavGroup[]; name: string; roleLabel: string; collapsedByDefault: boolean; bell: React.ReactNode };
+type Props = { groups: NavGroup[]; /** Open work per page address, shown as a badge on the menu item. */ badges?: Record<string, number>; name: string; roleLabel: string; collapsedByDefault: boolean; bell: React.ReactNode };
 
-export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: Props) {
+export function Sidebar({ groups, badges = {}, name, roleLabel, collapsedByDefault, bell }: Props) {
   const background = "bg-gradient-to-b from-[#1c2142] via-[#4b1fa8] to-[#1c2142]";
   const pathname = usePathname();
   const params = useSearchParams();
@@ -45,14 +58,20 @@ export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: P
       </div>
 
       <nav className="sidebar-scroll flex-1 space-y-5 overflow-y-auto pr-1" aria-label="Main">
-        {groups.map((group) => (
-          <div key={group.title}>
-            {!compact && group.title !== "Main" && <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-white/50">{group.title}</p>}
+        {groups.map((group, index) => (
+          <div key={group.title} className={index > 0 ? "border-t-2 border-white/25 pt-3" : undefined}>
+            {!compact && (
+              <p className="mb-2 mt-3 flex items-center gap-2 rounded-lg border border-fuchsia-300/30 bg-gradient-to-r from-fuchsia-500/40 to-transparent px-3 py-1.5 text-[13px] font-extrabold uppercase tracking-[0.16em] text-white shadow-sm">
+                <span aria-hidden className="h-2 w-2 rounded-full bg-fuchsia-300 shadow-[0_0_8px_2px_rgba(240,171,252,0.8)]" />
+                {group.title}
+              </p>
+            )}
             <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const Icon = ICONS[item.icon];
                 
                 const active = current === item;
+                const count = item.match.map((m) => badges[m] ?? 0).find((n) => n > 0) ?? 0;
                 return (
                   <li key={item.href}>
                     <Link
@@ -62,13 +81,17 @@ export function Sidebar({ groups, name, roleLabel, collapsedByDefault, bell }: P
                       title={compact ? item.label : undefined}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex items-center gap-3 rounded-xl border-b border-white/5 px-3 py-2.5 text-[14px] font-medium transition-colors",
+                        "relative flex items-center gap-3 rounded-xl border-b border-white/5 px-3 py-2.5 text-[14px] font-medium transition-colors",
                         compact && "justify-center",
-                        active ? "bg-white/20 text-white shadow-inner" : "text-white/75 hover:bg-white/10 hover:text-white"
+                        active ? "bg-white/[0.06] text-white" : "text-white/75 hover:bg-white/10 hover:text-white"
                       )}
                     >
                       <Icon className="h-5 w-5 shrink-0" />
                       {!compact && <span className="truncate">{item.label}</span>}
+                      {count > 0 && !compact && (
+                        <span className="ml-auto min-w-[1.5rem] rounded-full bg-fuchsia-500 px-2 py-0.5 text-center text-[11px] font-bold leading-none text-white shadow" title={`${count} open to take`}>{count > 99 ? "99+" : count}</span>
+                      )}
+                      {count > 0 && compact && <span aria-hidden className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-fuchsia-500 ring-2 ring-[#2a1b6b]" />}
                     </Link>
                   </li>
                 );

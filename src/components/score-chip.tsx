@@ -1,6 +1,6 @@
 import { cache, Suspense } from "react";
 import { ScoreChipMenu } from "@/components/score-chip-menu";
-import { companyStandings, LEAVE_PENALTY, OVERDUE_PENALTY, PODIUM_MIN_DONE, STANDINGS_DAYS } from "@/lib/productivity";
+import { companyStandings, lateTasksOf, LEAVE_PENALTY, OVERDUE_PENALTY, PODIUM_MIN_DONE, STANDINGS_DAYS } from "@/lib/productivity";
 
 /** The people who work to a score. The Super Admin sees everyone's on the Productivity page instead. */
 const ROLES = ["employee", "sales", "pm", "marketing"];
@@ -17,14 +17,16 @@ async function Loaded({ username, role }: { username: string; role: string }) {
     return <ScoreChipMenu d={{ score: 0, rank: 0, of: all.length, team, assigned: 0, left: 0, overdueDays: 0, overduePenalty: OVERDUE_PENALTY, converted: 0, leave: 0, nonApproved: 0, bonus: 0, thirdScore: all.find((r) => r.rank === 3)?.score ?? null, done: 0, podiumMin: PODIUM_MIN_DONE, days: STANDINGS_DAYS, penalty: LEAVE_PENALTY, unranked: true }} />;
   }
   const third = all.find((r) => r.rank === 3)?.score ?? null;
-  return <ScoreChipMenu d={{ score: me.score, rank: me.rank, of: all.length, team: me.team, assigned: me.assigned, left: me.left, overdueDays: me.overdueDays, overduePenalty: OVERDUE_PENALTY, converted: me.converted, leave: me.leave, nonApproved: me.nonApproved, bonus: me.bonus, thirdScore: third, done: me.done, podiumMin: PODIUM_MIN_DONE, days: STANDINGS_DAYS, penalty: LEAVE_PENALTY }} />;
+  // Only when there are overdue days: which tasks they come from (the same days the score counted).
+  const lateTasks = me.overdueDays > 0 ? await lateTasksOf(username) : [];
+  return <ScoreChipMenu d={{ score: me.score, rank: me.rank, of: all.length, team: me.team, assigned: me.assigned, left: me.left, overdueDays: me.overdueDays, overduePenalty: OVERDUE_PENALTY, converted: me.converted, leave: me.leave, nonApproved: me.nonApproved, bonus: me.bonus, thirdScore: third, done: me.done, podiumMin: PODIUM_MIN_DONE, days: STANDINGS_DAYS, penalty: LEAVE_PENALTY, lateTasks }} />;
 }
 
 /** Beside the bell. Streams in after the page, so working it out never holds the page back. Shown only to the people who have a score. */
 export function ScoreChip({ username, role }: { username: string; role: string }) {
   if (!ROLES.includes(role)) return null;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<span aria-busy="true" className="inline-flex h-9 shrink-0 animate-pulse items-center gap-1 whitespace-nowrap rounded-2xl border border-[#8b5cf6] bg-[#faf7ff] px-3 text-sm font-bold text-[#2e1065]">Rank</span>}>
       <Loaded username={username} role={role} />
     </Suspense>
   );

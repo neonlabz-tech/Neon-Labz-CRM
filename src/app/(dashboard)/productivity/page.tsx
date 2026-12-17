@@ -1,15 +1,72 @@
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ListChecks, Loader } from "lucide-react";
-import { Card, PageHeader, Stat } from "@/components/ui/card";
+import { Suspense } from "react";
+import { AlertTriangle, BarChart3, ListChecks } from "lucide-react";
+import { StartDay } from "@/components/start-day";
+import { PageHeader } from "@/components/ui/card";
 import { requireAction } from "@/lib/auth";
 import { addDays, ISO_DATE, todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { MONTHS } from "@/lib/finance";
 import { param, type SearchParams } from "@/lib/pagination";
-import { cn } from "@/lib/utils";
+import { TASK_STATUS } from "@/lib/projects";
+import { OVERDUE_PENALTY, lateTasksOf } from "@/lib/productivity";
+import { cn, formatDay } from "@/lib/utils";
 import { Task } from "@/models/task";
 
 export const metadata = { title: "Productivity" };
+
+/** A card like the ones in the design: a header with an icon, and a soft panel inside. */
+function Panel({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col rounded-3xl border border-line bg-white p-2 shadow-[0_8px_24px_rgba(76,29,149,0.08)]">
+      <header className="flex items-center gap-3 px-4 py-3">
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-white">{icon}</span>
+        <h2 className="text-lg font-semibold">{title}</h2>
+      </header>
+      <div className="flex min-w-0 flex-1 flex-col rounded-2xl bg-[#f6f6fa] p-3 sm:p-5">{children}</div>
+    </section>
+  );
+}
+
+/** A bar chart like a spreadsheet's: a scale on the left, lines across, one label under every bar. */
+function BarChart({ items, label, showValues = false, showScale = true }: { items: { key: string; label: string; n: number }[]; label: string; showValues?: boolean; showScale?: boolean }) {
+  const top = Math.max(1, ...items.map((i) => i.n));
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => top / s <= 5) ?? 1000;
+  const ticks = Array.from({ length: Math.ceil(top / step) + 1 }, (_, i) => i * step);
+  const ceiling = ticks[ticks.length - 1] ?? step;
+  // With many bars only some of the labels fit; the rest are left out instead of being cut.
+  const few = items.length <= 7;
+  const every = items.length > 12 ? Math.ceil(items.length / 6) : items.length > 7 ? 2 : 1;
+  return (
+    <div className="flex min-w-0 gap-1.5 sm:gap-2" role="img" aria-label={label}>
+      {showScale && <div className="relative h-40 w-8 shrink-0 text-right text-xs text-muted">
+        {ticks.map((t) => <span key={t} className="absolute right-0 -translate-y-1/2" style={{ bottom: `${(t / ceiling) * 100}%` }}>{t}</span>)}
+      </div>}
+      <div className="min-w-0 flex-1">
+        <div className="relative h-40">
+          {ticks.map((t) => <div key={t} className={cn("absolute inset-x-0 border-t", t === 0 ? "border-ink/30" : "border-line")} style={{ bottom: `${(t / ceiling) * 100}%` }} />)}
+          <div className="absolute inset-0 flex items-end gap-1.5 px-1">
+            {items.map((i) => (
+              <div key={i.key} className="relative flex h-full min-w-0 flex-1 items-end">
+                {showValues && <span className="absolute inset-x-0 text-center text-xs font-semibold" style={{ bottom: `calc(${(i.n / ceiling) * 100}% + 4px)` }}>{i.n}</span>}
+                <i className="block w-full rounded-t-sm bg-[#4472c4]" style={{ height: `${(i.n / ceiling) * 100}%`, minHeight: i.n ? undefined : "2px" }} />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mt-2 flex gap-1.5 px-1">
+          {items.map((i, index) => few ? (
+            <span key={i.key} className="min-w-0 flex-1 text-center text-[10px] leading-tight text-muted [overflow-wrap:anywhere] sm:text-xs">{i.label}</span>
+          ) : (
+            <span key={i.key} className="relative h-4 min-w-0 flex-1 text-[10px] text-muted sm:text-xs" title={i.label}>
+              {(index % every === 0 || index === items.length - 1) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{i.label}</span>}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const RANGES = [["week", "7 days"], ["month", "30 days"], ["year", "12 months"]] as const;
 
@@ -27,7 +84,7 @@ function buckets(range: string, today: string): { key: string; label: string }[]
   const days = range === "month" ? 30 : 7;
   return Array.from({ length: days }, (_, i) => {
     const key = addDays(today, i - (days - 1));
-    return { key, label: range === "month" ? key.slice(8) : key.slice(5) };
+    return { key, label: key.slice(5) };
   });
 }
 
@@ -87,9 +144,11 @@ export default async function ProductivityPage({ searchParams }: { searchParams:
   const max = Math.max(1, ...series.map((s) => s.n));
   const all = status.reduce((sum, s) => sum + s.n, 0);
   const doing = status.find((s) => s._id === "in-progress")?.n ?? 0;
+  const late = await lateTasksOf(user.username);
 
   return (
     <>
+      <Suspense fallback={null}><StartDay username={user.username} /></Suspense>
       <PageHeader title="Productivity" subtitle="How much work you have finished.">
         <div className="flex gap-1 rounded-xl bg-brand-50 p-1">
           {RANGES.map(([id, text]) => (
@@ -103,27 +162,56 @@ export default async function ProductivityPage({ searchParams }: { searchParams:
         <input type="hidden" name="range" value="custom" />
         <label className="grid gap-1 text-xs font-medium text-muted">From<input type="date" name="from" defaultValue={from} max={today} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-ink" /></label>
         <label className="grid gap-1 text-xs font-medium text-muted">To<input type="date" name="to" defaultValue={to} max={today} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-ink" /></label>
-        <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Apply</button>
+        <button className="brand-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white">Apply</button>
       </form>
       )}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Finished in this period" value={total} icon={<CheckCircle2 className="h-5 w-5" />} />
-        <Stat label="Currently doing" value={doing} icon={<Loader className="h-5 w-5" />} />
-        <Stat label="Overdue" value={overdue} icon={<AlertTriangle className="h-5 w-5" />} />
-        <Stat label="All assigned tasks" value={all} icon={<ListChecks className="h-5 w-5" />} />
-      </div>
-      <Card>
-        <h2 className="mb-4 font-semibold">Items completed</h2>
-        <div className="flex h-40 items-end gap-1 overflow-x-auto" role="img" aria-label={`${total} tasks finished`}>
-          {series.map((s) => (
-            <div key={s.key} className="flex min-w-6 flex-1 flex-col items-center justify-end gap-1 text-[11px] text-muted">
-              <span>{s.n}</span>
-              <i className="brand-gradient w-full rounded-t" style={{ height: `${Math.max(4, Math.round((s.n / max) * 100))}px` }} />
-              <span className="whitespace-nowrap">{s.label}</span>
-            </div>
-          ))}
+      <div className="grid gap-6 lg:grid-cols-2">
+      <Panel icon={<ListChecks className="h-4 w-4" />} title="Task counts">
+        <div className="min-h-[8.5rem]">
+        <p className="text-sm text-muted">Tasks given to you</p>
+        <p className="mt-1 text-3xl font-semibold">{all}</p>
+        <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+          <span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-[#6d28d9]" />Finished in this period: <b className="text-ink">{total}</b></span>
+          <span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-[#a78bfa]" />Currently doing: <b className="text-ink">{doing}</b></span>
+          <span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-[#db2777]" />Overdue: <b className="text-ink">{overdue}</b></span>
+        </p>
         </div>
-      </Card>
+        <div className="mt-6">
+          <BarChart label="Tasks by status" showValues items={Object.entries(TASK_STATUS).map(([id, text]) => ({ key: id, label: text, n: status.find((s) => s._id === id)?.n ?? 0 }))} />
+        </div>
+        <p className="mt-auto pt-5 text-sm text-muted">Every task given to you, by where it is now.</p>
+      </Panel>
+      <Panel icon={<BarChart3 className="h-4 w-4" />} title="Tasks finished, day by day">
+        <div className="min-h-[8.5rem]">
+        <p className="text-sm text-muted">Work completed</p>
+        <p className="mt-1 text-3xl font-semibold">Day by day</p>
+        <p className="mt-3 flex items-center gap-2 text-xs text-muted"><i className="h-2.5 w-2.5 rounded-full bg-[#4472c4]" />Tasks finished each day: {series[0]?.label} to {series[series.length - 1]?.label}</p>
+        </div>
+        <div className="mt-6">
+          <BarChart label="Tasks finished each day" showScale={false} items={series.map((s) => ({ key: s.key, label: s.label, n: s.n }))} />
+        </div>
+        <p className="mt-auto pt-5 text-sm text-muted">A taller bar means more tasks finished that day.</p>
+      </Panel>
+      </div>
+      <div className="mt-6">
+        <Panel icon={<AlertTriangle className="h-4 w-4" />} title="Late tasks">
+          {late.length === 0 ? (
+            <p className="text-sm text-muted">No late tasks.</p>
+          ) : (
+            <ul className="divide-y divide-line text-sm">
+              {late.map((t, i) => (
+                <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+                  <span className="min-w-20 rounded bg-white px-2 py-0.5 text-center font-mono text-xs font-bold">{t.code || "Company"}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted" title={t.title}>{t.project || t.title}</span>
+                  <span className={cn("rounded-md px-2 py-0.5 text-xs font-bold", t.finished ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700")}>{t.finished ? "Done" : "Open"}</span>
+                  <span className="text-muted">Due {formatDay(t.due)}{t.finished ? ` · finished ${formatDay(t.finished)}` : ""}</span>
+                  <span className="w-8 text-right font-bold text-danger">−{t.days * OVERDUE_PENALTY}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
     </>
   );
 }

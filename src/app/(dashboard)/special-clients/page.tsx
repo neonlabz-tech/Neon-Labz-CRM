@@ -5,6 +5,7 @@ import { Pagination, SearchBar } from "@/components/ui/list-controls";
 import { AddClientButton, ClientActions } from "@/components/special/row-actions";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
+import { peopleAccounts } from "@/lib/project-access";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { SPECIAL_TYPES, SpecialClient, SpecialDoc } from "@/models/special";
 
@@ -20,6 +21,8 @@ export default async function SpecialClientsPage({ searchParams }: { searchParam
   const filter: Record<string, unknown> = { ...(rx ? { $or: [{ name: rx }, { code: rx }, { contact: rx }, { email: rx }] } : {}), ...(SPECIAL_TYPES.includes(type as never) ? { type } : {}) };
 
   await connectDb();
+  // The freelancers a client can be sent to one by one.
+  const freelancers = (await peopleAccounts("OTHER")).map((a) => ({ username: a.username.slice("OTHER_".length), label: a.label }));
   const [rows, total] = await Promise.all([
     SpecialClient.find(filter).sort({ createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     SpecialClient.countDocuments(filter),
@@ -44,8 +47,8 @@ export default async function SpecialClientsPage({ searchParams }: { searchParam
             { header: "Phone", cell: (r) => r.phone || "—" },
             { header: "Email", cell: (r) => r.email || "—" },
             { header: "Documents", cell: (r) => docs.get(String(r._id)) ?? 0 },
-            { header: "Sent to", cell: (r) => ((r.sentTo ?? []).length ? <span className="flex gap-1">{(r.sentTo ?? []).map((role) => <Badge key={role} tone="info">{role === "pm" ? "PM" : "MD"}</Badge>)}</span> : "—") },
-            { header: "Actions", cell: (r) => <ClientActions client={{ id: String(r._id), name: r.name, type: r.type, contact: r.contact, phone: r.phone, email: r.email, address: r.address }} /> },
+            { header: "Sent to", cell: (r) => ((r.sentTo ?? []).length ? <span className="flex gap-1">{(r.sentTo ?? []).map((role) => <Badge key={role} tone="info">{role === "pm" ? "PM" : role === "lead" ? "Lead" : role === "other" ? "Other" : role.startsWith("fl:") ? role.slice(3) : "MD"}</Badge>)}</span> : "—") },
+            { header: "Actions", cell: (r) => <ClientActions client={{ id: String(r._id), name: r.name, type: r.type, contact: r.contact, phone: r.phone, email: r.email, address: r.address }} sentTo={r.sentTo ?? []} freelancers={freelancers} /> },
           ]}
         />
       )}

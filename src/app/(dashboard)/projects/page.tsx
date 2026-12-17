@@ -17,8 +17,8 @@ import { keepOwn, ownView } from "@/lib/own";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
-import { accountFilter, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, visibleStatuses, withoutHiddenWork } from "@/lib/project-access";
-import { canEditProjectShell, canManageDepartment, PROJECT_STATUS, PROJECT_TYPES, partsLine, statusFor, visibleStatus, type Department, type ProjectType } from "@/lib/projects";
+import { scopedProjects, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, visibleStatuses, withoutHiddenWork } from "@/lib/project-access";
+import { canEditProjectShell, canManageDepartment, projectRole, PROJECT_STATUS, PROJECT_TYPES, partsLine, statusFor, visibleStatus, type Department, type ProjectType } from "@/lib/projects";
 import { formatDay } from "@/lib/utils";
 import { Lead } from "@/models/lead";
 import { Milestone } from "@/models/milestone";
@@ -43,7 +43,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const viewOnly = admin && !own;
   // The Super Admin looking at one account sees the projects the way that account does: its own part, status and progress.
   const lens: typeof user.role = admin && pm && !own ? (isMarketingAccount(pm) ? "marketing" : "pm") : user.role;
-  const scope = [await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [accountFilter(pm), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])];
+  const scope = [await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [(await scopedProjects(pm)), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])];
 
   const filter: Record<string, unknown>[] = [...scope, { archived: showArchived }];
   if (PROJECT_TYPES.includes(type as never)) filter.push({ type });
@@ -78,13 +78,13 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   // The two reads do not depend on each other, so they run together.
   const [allMilestones, allTasks] = await Promise.all([
     Milestone.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
-    Task.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department").sort({ createdAt: 1 }).lean(),
+    Task.find({ projectId: { $in: rows.map((r) => r._id) } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department taskType").sort({ createdAt: 1 }).lean(),
   ]);
   const { milestones, tasks: taskRows } = withoutHiddenWork(hidden, allMilestones, allTasks);
   const goneIds = new Set(hidden.milestones.map(String));
   const statusShown = (r: (typeof rows)[number]) => visibleStatus(lens, r, milestones.filter((m) => String(m.projectId) === String(r._id)), allMilestones.some((m) => String(m.projectId) === String(r._id) && goneIds.has(String(m._id))));
   // Each person sees the part of the project they run: Software for the project manager, Marketing for the marketing head, both for the Super Admin.
-  const partsOf = (type: ProjectType): Department[] => (["software", "marketing"] as Department[]).filter((d) => (admin && lens === user.role) || canManageDepartment(lens, type, d));
+  const partsOf = (type: ProjectType): Department[] => (["software", "marketing"] as Department[]).filter((d) => (admin && lens === user.role) || canManageDepartment(lens === user.role ? projectRole(user) : lens, type, d));
   const progressOf = (id: unknown, type: ProjectType) => {
     const parts = partsOf(type);
     const mine = taskRows.filter((t) => String(t.projectId) === String(id) && parts.includes(t.department as Department));
@@ -98,7 +98,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const boardDialog = (r: (typeof rows)[number]) => {
     const type = r.type as ProjectType;
     const parts = partsOf(type);
-    const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type, d));
+    const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(projectRole(user), type, d));
     return (
       <DialogButton wide label="Milestones and tasks" title={r.name} subtitle={`${r.code} · ${r.clientName} · ${type}`} icon={<Flag className="h-4 w-4" />}>
         <MilestonesBoard
@@ -106,7 +106,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           projectStart={r.startDate}
           projectDue={r.dueDate}
           type={type}
-          role={user.role}
+          role={projectRole(user)}
           username={user.username}
           lanes={lanes}
           milestones={milestones.filter((m) => String(m.projectId) === String(r._id) && parts.includes(m.department as Department))}
@@ -135,7 +135,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Projects" subtitle={own ? "Your projects, sprints, milestones and reports." : showArchived ? "Projects in history." : "Delivery work for clients."}>
         <div className="flex gap-2">
           <Link prefetch={false} href={`/projects${showArchived ? "" : "?archived=1"}${own ? `${showArchived ? "?" : "&"}own=1` : pm ? `${showArchived ? "?" : "&"}pm=${encodeURIComponent(pm)}` : ""}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-semibold hover:bg-brand-50">{showArchived ? "Active projects" : <><History className="h-4 w-4" />History</>}</Link>
-          {!showArchived && rows.some((p) => canManageDepartment(user.role, p.type as ProjectType, "software") || canManageDepartment(user.role, p.type as ProjectType, "marketing")) && <BulkUpload projects={rows.filter((p) => canManageDepartment(user.role, p.type as ProjectType, "software") || canManageDepartment(user.role, p.type as ProjectType, "marketing")).map((p) => ({ code: p.code, name: p.name }))} />}
+          {!showArchived && rows.some((p) => canManageDepartment(projectRole(user), p.type as ProjectType, "software") || canManageDepartment(projectRole(user), p.type as ProjectType, "marketing")) && <BulkUpload projects={rows.filter((p) => canManageDepartment(projectRole(user), p.type as ProjectType, "software") || canManageDepartment(projectRole(user), p.type as ProjectType, "marketing")).map((p) => ({ code: p.code, name: p.name }))} />}
           <Link prefetch={false} href={own ? "/projects/new?own=1" : "/projects/new"} className="brand-gradient inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"><Plus className="h-4 w-4" />New project</Link>
         </div>
       </PageHeader>
@@ -157,8 +157,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           rows={rows}
           rowKey={(r) => r.code}
           columns={[
-            { header: "Project ID", cell: (r) => <span className="font-semibold">{r.code}</span> },
-            { header: "Project name", cell: (r) => viewDialog(r, r.name) },
+            { header: "Project ID", cell: (r) => viewDialog(r, <span className="font-semibold">{r.code}</span>) },
             { header: "Client", cell: (r) => r.clientName },
             { header: "Type", cell: (r) => <span className="capitalize">{r.type}</span> },
             { header: "Status", cell: (r) => { const shown = statusShown(r); const parts = user.role === "superadmin" ? partsLine(r) : ""; return <div><Badge tone={shown === "completed" ? "success" : shown === "on-hold" ? "warning" : "info"}>{PROJECT_STATUS[shown as keyof typeof PROJECT_STATUS]}</Badge>{parts && <p className="mt-1 text-xs text-muted">{parts}</p>}</div>; } },
@@ -181,7 +180,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
               header: "Actions",
               cell: (r) => {
                 const type = r.type as ProjectType;
-                const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(user.role, type, d));
+                const lanes = (["software", "marketing"] as Department[]).filter((d) => canManageDepartment(projectRole(user), type, d));
                 const editShell = canEditProjectShell(user.role, type);
                 return (
                   <div className="flex items-center gap-2">

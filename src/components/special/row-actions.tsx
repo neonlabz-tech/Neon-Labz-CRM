@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { FilePlus, Pencil, Plus, Send, Trash2, UserPlus } from "lucide-react";
 import { InfoForm } from "@/components/marketing/info-form";
 import { ProposalForm } from "@/components/reports/proposal-form";
@@ -9,7 +10,7 @@ import { DialogButton } from "@/components/ui/dialog-button";
 import { ActionForm } from "@/components/ui/form";
 import { SelectField } from "@/components/ui/field";
 import { PdfLink } from "@/components/ui/pdf-link";
-import { clearSpecialInfoAction, deleteSpecialClientAction, deleteSpecialDocAction, saveSpecialInfoAction, saveSpecialProposalAction, saveSpecialSrsAction, sendSpecialClientAction } from "@/server/special-actions";
+import { clearSpecialInfoAction, deleteSpecialClientAction, deleteSpecialDocAction, saveSpecialInfoAction, saveSpecialProposalAction, saveSpecialSrsAction, sendSpecialClientAction, unsendSpecialClientAction } from "@/server/special-actions";
 import { ClientForm, QuoteForm, type ClientDefaults, type ClientOption, type QuoteDefaults } from "./forms";
 
 type PackageOption = { id: string; name: string; price: number; scope: string; fullScope: string; hasSummary: boolean };
@@ -42,28 +43,61 @@ export function AddClientButton() {
 }
 
 /** The Super Admin picks the PM, the MD or both; they are notified and start the project from Clients. */
-function SendButton({ id, name }: { id: string; name: string }) {
+const RECIPIENT = { pm: "PM", marketing: "MD", lead: "Team lead", other: "Other (all freelancers)" } as Record<string, string>;
+
+type Freelancer = { username: string; label: string };
+
+function SendButton({ id, name, sentTo, freelancers }: { id: string; name: string; sentTo: string[]; freelancers: Freelancer[] }) {
   const icon = <Send className="h-4 w-4" />;
+  const [target, setTarget] = useState("");
+  const takeBack = ["pm", "marketing", "lead", "other", ...freelancers.map((f) => `fl:${f.username}`)];
+  const nameOf = (r: string) => RECIPIENT[r] ?? (r.startsWith("fl:") ? (freelancers.find((f) => f.username === r.slice(3))?.label ?? r.slice(3)) : r);
   return (
-    <DialogButton label="Send to PM / MD" title="Send to PM / MD" subtitle={name} icon={icon} headerIcon={<Send className="h-5 w-5" />}>
+    <DialogButton label="Send to PM / MD" title="Send or take back" subtitle={name} icon={icon} headerIcon={<Send className="h-5 w-5" />}>
       <ActionForm action={sendSpecialClientAction} submit="Send" className="space-y-4">
         <input type="hidden" name="id" value={id} />
-        <SelectField label="Goes to" name="target" required defaultValue="">
+        <SelectField label="Goes to" name="target" required value={target} onChange={(e) => setTarget(e.target.value)}>
           <option value="" disabled>Choose who gets it</option>
           <option value="pm">PM (software work)</option>
           <option value="marketing">MD (marketing work)</option>
           <option value="both">PM and MD</option>
+          <option value="lead">Team lead</option>
+          <option value="other">Other (all freelancers)</option>
+          <option value="freelancers">Specific freelancer(s)</option>
         </SelectField>
-        <p className="text-xs text-muted">They get a notification and the client appears in their Clients list, where they start the project and add milestones as usual. Sending again adds more people; it never takes anyone away.</p>
+        {target === "freelancers" && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Which freelancers?</legend>
+            {freelancers.length === 0 ? <p className="text-xs text-muted">No freelancers yet. Add people to an Other department first.</p> : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {freelancers.map((f) => (
+                  <label key={f.username} className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm"><input type="checkbox" name="people" value={f.username} />{f.label}</label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )}
+        <p className="text-xs text-muted">The PM and MD get a notification and the client appears in their Clients list, where they start the project and add milestones as usual. The team lead and the Other team are only notified; they join the project when the PM or you add them to its team. Sending again adds more people; it never takes anyone away.</p>
       </ActionForm>
+      {sentTo.length > 0 && (
+        <ActionForm action={unsendSpecialClientAction} submit="Take back" className="mt-5 space-y-3 border-t border-line pt-4">
+          <input type="hidden" name="id" value={id} />
+          <SelectField label="Sent by mistake? Take it back from" name="target" required defaultValue="">
+            <option value="" disabled>Choose who to remove</option>
+            {/* Every place it can be taken back from; the ones that do not have it now are greyed out. */}
+            {takeBack.map((r) => <option key={r} value={r} disabled={!sentTo.includes(r)}>{nameOf(r)}{sentTo.includes(r) ? " · has it" : " · not sent"}</option>)}
+          </SelectField>
+          <p className="text-xs text-muted">Nobody is notified. The client stays in the PM and MD Clients list; only who it is marked for changes.</p>
+        </ActionForm>
+      )}
     </DialogButton>
   );
 }
 
-export function ClientActions({ client }: { client: ClientDefaults & { id: string } }) {
+export function ClientActions({ client, sentTo = [], freelancers = [] }: { client: ClientDefaults & { id: string }; sentTo?: string[]; freelancers?: Freelancer[] }) {
   return (
     <div className="flex gap-2">
-      <SendButton id={client.id} name={client.name ?? ""} />
+      <SendButton id={client.id} name={client.name ?? ""} sentTo={sentTo} freelancers={freelancers} />
       <DialogButton label="Edit" title="Edit client" subtitle={client.name} icon={edit} headerIcon={edit}><ClientForm defaults={client} /></DialogButton>
       <ConfirmButton icon={bin} label="Delete" title="Delete this client?" text="Its quotations, proposals, SRS documents and info are deleted with it. This cannot be undone." confirmLabel="Delete" run={() => deleteSpecialClientAction(client.id)} />
     </div>

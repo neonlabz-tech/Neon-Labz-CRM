@@ -47,7 +47,7 @@ export default async function MarketingProgressPage({ searchParams }: { searchPa
           rows={rows}
           rowKey={(r) => String(r._id)}
           columns={[
-            { header: "Project", cell: (r) => <span><strong>{r.name}</strong><span className="block text-xs font-normal text-muted">{r.code}</span></span> },
+            { header: "Project ID", cell: (r) => <strong title={r.name}>{r.code}</strong> },
             { header: "Client", cell: (r) => r.clientName },
             { header: "Type", cell: (r) => (r.type === "both" ? "Both (marketing part)" : "Marketing") },
             { header: "Status", cell: (r) => { const shown = statusFor("marketing", r); return <Badge tone={shown === "completed" ? "success" : shown === "on-hold" ? "warning" : "info"}>{PROJECT_STATUS[shown as keyof typeof PROJECT_STATUS]}</Badge>; } },

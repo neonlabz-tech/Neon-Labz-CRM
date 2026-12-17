@@ -2,11 +2,12 @@ import "server-only";
 import mongoose, { isValidObjectId } from "mongoose";
 import { connectDb } from "./db";
 import { nextMilestoneStatus, statusFor, visibleStatus, type MilestoneStatus, type TaskStatus } from "./projects";
-import { USERNAME_PATTERN, type Role } from "./permissions";
+import { TEAM_LEADS, USERNAME_PATTERN, type Role } from "./permissions";
 import { Client } from "@/models/client";
 import { Department, Employee } from "@/models/hrms";
 import { Milestone } from "@/models/milestone";
 import { Project } from "@/models/project";
+import { SpecialClient } from "@/models/special";
 import { Task } from "@/models/task";
 import { User } from "@/models/user";
 import type { SessionUser } from "@/types";
@@ -56,7 +57,13 @@ export async function visibleProjectFilter(user: Pick<SessionUser, "role" | "use
     case "employee": {
       await connectDb();
       const viaMilestone = await Milestone.distinct("projectId", { assignees: user.username });
-      return { archived: false, $or: [{ assignees: user.username }, { marketingAssignees: user.username }, { _id: { $in: viaMilestone } }] };
+      // The Other team also sees the projects of the special clients the Super Admin sent to them.
+      const isOther = (await otherUsernames()).has(user.username);
+      const isLead = (await teamLeadUsernames()).includes(user.username);
+      const viaSpecial = isOther || isLead
+        ? await SpecialClient.distinct("clientCode", { sentTo: { $in: [...(isOther ? ["other", `fl:${user.username}`] : []), ...(isLead ? ["lead"] : [])] }, clientCode: { $ne: "" } })
+        : [];
+      return { archived: false, $or: [{ assignees: user.username }, { marketingAssignees: user.username }, { _id: { $in: viaMilestone } }, ...(viaSpecial.length ? [{ clientCode: { $in: viaSpecial } }] : [])] };
     }
     default:
       return { _id: null };
@@ -72,6 +79,58 @@ export function accountFilter(account: string): Record<string, unknown> {
   if (account === "PM") return { type: { $in: ["software", "both"] } };
   if (account === "MD") return { type: { $in: ["marketing", "both"] } };
   return account.startsWith("MD_") ? { $or: [{ owner: account }, { type: "both" }] } : { owner: account };
+}
+
+/** Address values of the Super Admin's people views: pm=OTHER (all freelancers) or pm=OTHER_EMP_008 (one), pm=LEAD, pm=HR (all HR logins) or pm=HR_001 (one). */
+export const OTHER_ACCOUNT = "OTHER";
+export const LEAD_ACCOUNT = "LEAD";
+export const HR_ACCOUNT = "HR";
+
+/** Every team lead: the built-in ones (TEAM_LEADS) and the employees the Super Admin marked as a team lead in People & logins. */
+export async function teamLeadUsernames(): Promise<string[]> {
+  await connectDb();
+  const marked = await User.find({ role: "employee", teamLead: true, active: true }).select("username").lean();
+  return [...new Set([...TEAM_LEADS, ...marked.map((u) => u.username)])];
+}
+
+/** The logins a people view covers, or null when the address is a normal team or account (PM, MD, PM_001...). */
+export async function teamPeople(pm: string): Promise<string[] | null> {
+  await connectDb();
+  if (pm === LEAD_ACCOUNT) return teamLeadUsernames();
+  if (pm === OTHER_ACCOUNT) return [...(await otherUsernames())];
+  if (pm.startsWith(`${OTHER_ACCOUNT}_`)) {
+    const who = pm.slice(OTHER_ACCOUNT.length + 1);
+    return (await otherUsernames()).has(who) ? [who] : [];
+  }
+  if (pm === HR_ACCOUNT) return (await User.find({ username: /^HR_\d{3}$/ }).select("username").lean()).map((u) => u.username);
+  if (/^HR_\d{3}$/.test(pm)) return [pm];
+  return null;
+}
+
+/**
+ * The projects the Super Admin sees for one address: a people view (freelancers, team lead, HR) shows the projects those people have a milestone,
+ * a task or an assignment in (the whole Other team and the team lead also get the clients sent to them); anything else is a team or an account.
+ */
+export async function scopedProjects(pm: string): Promise<Record<string, unknown>> {
+  const people = await teamPeople(pm);
+  if (!people) return accountFilter(pm);
+  // Clients sent to the whole Other team or to chosen freelancers ("fl:EMP_008"), or to the team lead.
+  const sentFilter: Record<string, unknown> | null = pm === LEAD_ACCOUNT ? { sentTo: "lead" }
+    : pm === OTHER_ACCOUNT ? { $or: [{ sentTo: "other" }, { sentTo: /^fl:/ }] }
+    : pm.startsWith(`${OTHER_ACCOUNT}_`) && people[0] ? { sentTo: `fl:${people[0]}` } : null;
+  const [viaMilestone, viaTask, viaSpecial] = await Promise.all([
+    Milestone.distinct("projectId", { assignees: { $in: people } }),
+    Task.distinct("projectId", { assigneeCode: { $in: people } }),
+    sentFilter ? SpecialClient.distinct("clientCode", { ...sentFilter, clientCode: { $ne: "" } }) : Promise.resolve([] as string[]),
+  ]);
+  return { $or: [{ _id: { $in: [...viaMilestone, ...viaTask] } }, { assignees: { $in: people } }, ...(viaSpecial.length ? [{ clientCode: { $in: viaSpecial } }] : [])] };
+}
+
+/** The people the "one person" picker offers inside the Other team (FL) or HR view. */
+export async function peopleAccounts(team: "OTHER" | "HR"): Promise<{ username: string; label: string }[]> {
+  const names = (await teamPeople(team)) ?? [];
+  const rows = await User.find({ username: { $in: names } }).select("username fullName").sort({ username: 1 }).lean();
+  return rows.map((r) => ({ username: team === "HR" ? r.username : `${OTHER_ACCOUNT}_${r.username}`, label: r.fullName ? `${r.fullName} (${r.username})` : r.username }));
 }
 
 /** True for the whole Marketing team ("MD") or one Marketing account ("MD_001"). */

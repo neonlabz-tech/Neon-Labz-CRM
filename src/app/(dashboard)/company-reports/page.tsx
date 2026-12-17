@@ -37,7 +37,7 @@ export default async function CompanyReportsPage({ searchParams }: { searchParam
         <div className="flex gap-2" role="tablist">
           {modes.map(([value, label]) => (
             <Link key={value} prefetch={false} role="tab" aria-selected={period.mode === value} href={`/company-reports?period=${value}`}
-              className={cn("rounded-xl px-4 py-2 text-sm font-semibold", period.mode === value ? "bg-brand-600 text-white" : "bg-white text-ink ring-1 ring-line hover:bg-brand-50")}>{label}</Link>
+              className={cn("rounded-xl px-4 py-2 text-sm font-semibold", period.mode === value ? "brand-gradient text-white" : "bg-white text-ink ring-1 ring-line hover:bg-brand-50")}>{label}</Link>
           ))}
         </div>
         <form method="get" className="flex flex-wrap items-center gap-2">

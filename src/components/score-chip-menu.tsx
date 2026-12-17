@@ -3,7 +3,7 @@
 import { Clock, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { celebrate } from "@/components/confetti";
-import { cn } from "@/lib/utils";
+import { cn, formatDay } from "@/lib/utils";
 
 export type ScoreDetail = {
   score: number;
@@ -28,6 +28,8 @@ export type ScoreDetail = {
   podiumMin: number;
   days: number;
   penalty: number;
+  /** The tasks behind the overdue days: when each was due, when it was finished (null while open) and the days it cost. */
+  lateTasks?: { code: string; project: string; title: string; due: string; finished: string | null; days: number; company: boolean }[];
   /** No work is counted for this person yet (no task given, or no Sales target), so there is a score of 0 but no place. */
   unranked?: boolean;
 };
@@ -109,13 +111,13 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
         aria-expanded={open}
         aria-haspopup="dialog"
         title={`Your score for the last ${d.days} days. Click for details.`}
-        className={cn("inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-2xl border px-2.5 text-xs font-bold transition sm:gap-1.5 sm:px-3 sm:text-sm hover:brightness-95", tone)}
+        className={cn("inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-2xl border px-2.5 text-xs font-bold transition sm:gap-1.5 sm:px-3 sm:text-sm hover:brightness-95", tone)}
       >
         <span aria-hidden="true" className="text-base leading-none">{d.unranked || d.score === 0 ? "😞" : emojiFor(d.rank)}</span>
         {d.unranked ? `Score ${d.score}` : `${place ? place.label : ordinal(d.rank)} Rank`}
       </button>
       {open && (
-        <div role="dialog" aria-label="Your score" className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-brand-200 bg-gradient-to-b from-brand-50 to-white p-4 shadow-xl">
+        <div role="dialog" aria-label="Your score" className="absolute right-0 top-full z-50 mt-2 w-80 cursor-pointer max-w-[calc(100vw-1rem)] max-h-[calc(100vh-6rem)] overflow-y-auto max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.5rem] max-sm:mt-0 max-sm:w-auto max-sm:max-w-none rounded-2xl border border-brand-200 bg-gradient-to-b from-brand-50 to-white p-4 shadow-[0_24px_60px_rgba(46,16,101,0.40),0_8px_20px_rgba(46,16,101,0.25)]">
           {first && <p className="brand-gradient mb-3 rounded-xl px-3 py-2 text-center text-sm font-extrabold text-white">{FIRST_MESSAGE}</p>}
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-bold uppercase tracking-wide text-brand-700">Your score · last {d.days} days</p>
@@ -157,7 +159,27 @@ export function ScoreChipMenu({ d }: { d: ScoreDetail }) {
           </div>
           <p className="mb-1 mt-4 text-[11px] font-bold uppercase tracking-wide text-brand-600">Score modifiers</p>
           <div className="divide-y divide-brand-100">
-            {d.team !== "sales" && <Row label="Overdue days" tag={`−${d.overduePenalty} each`} loss value={d.overdueDays} bad={d.overdueDays > 0} />}
+            {d.team !== "sales" && <Row label="Late days" tag={`−${d.overduePenalty} each`} loss value={d.overdueDays} bad={d.overdueDays > 0} />}
+            {d.team !== "sales" && d.lateTasks && d.lateTasks.length > 0 && (
+              <div className="py-2">
+                <p className="mb-1.5 text-[11px] font-semibold text-muted">Where the late days come from (tasks finished late count too)</p>
+                <ul className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl bg-rose-50/70 p-2.5 text-xs text-ink">
+                  {d.lateTasks.map((t, i) => (
+                    <li key={i} className="flex items-start justify-between gap-2">
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold" title={t.title}>{t.company ? "Company task: " : ""}{t.title}</span>
+                        <span className="block text-muted">{t.code && <span className="rounded bg-white px-1 py-0.5 font-mono text-[11px] font-bold text-ink">{t.code}</span>}{t.code && t.project ? " " : ""}{t.project}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted">
+                          <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold", t.finished ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700")}>{t.finished ? "Done" : "Open"}</span>
+                          <span>Due {formatDay(t.due)}{t.finished ? ` · finished ${formatDay(t.finished)}` : ""}</span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-bold text-danger">−{t.days * d.overduePenalty}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <Row label="Company tasks done" tag="+2 each" value={d.bonus > 0 ? `+${d.bonus}` : 0} />
             <Row label="Leave days" tag="" value={d.leave} />
             <Row label="Non-approved leave" tag={`−${d.penalty} each`} loss value={d.nonApproved} bad={d.nonApproved > 0} />

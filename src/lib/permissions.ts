@@ -71,6 +71,13 @@ export const ACTIONS = {
   "company.view": ["superadmin", "pm", "marketing", "sales", "employee"],
   "company.take": ["pm", "marketing", "sales", "employee"],
   "company.manage": ["superadmin"],
+  /** These four are the project actions a team lead (see TEAM_LEADS) must not get, so they have their own names: same people as "projects.manage". */
+  "team.monitor": ["superadmin", "pm", "marketing"],
+  "meetings.manage": ["superadmin", "pm", "marketing"],
+  "projects.team": ["superadmin", "pm", "marketing"],
+  "sprints.view": ["superadmin", "pm", "marketing"],
+  /** The software team scores page. Nobody has it by role; a team lead gets it through LEAD_ACTIONS. */
+  "teamlead.view": [],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof ACTIONS;
@@ -78,8 +85,18 @@ export type Action = keyof typeof ACTIONS;
 /** What an HR login (HR_001) can do on top of a normal employee. */
 const HR_ACTIONS: readonly Action[] = ["hrms.manage", "payroll.manage", "expenses.manage"];
 
-export function can(role: Role, action: Action, hr = false): boolean {
+/**
+ * A team lead is a normal employee who also plans milestones, deadlines, who is on a milestone, and tasks on the projects they are on.
+ * The Super Admin ticks it per person in People & logins (it is temporary: untick it and they are a normal employee again).
+ * Logins listed here are team leads that cannot be unticked; it is empty on purpose.
+ */
+export const TEAM_LEADS: readonly string[] = [];
+export const isTeamLead = (username: string) => TEAM_LEADS.includes(username.trim().toUpperCase());
+const LEAD_ACTIONS: readonly Action[] = ["projects.view", "projects.manage", "teamlead.view"];
+
+export function can(role: Role, action: Action, hr = false, lead = false): boolean {
   if (hr && role === "employee" && HR_ACTIONS.includes(action)) return true;
+  if (lead && role === "employee" && LEAD_ACTIONS.includes(action)) return true;
   return (ACTIONS[action] as readonly Role[]).includes(role);
 }
 

@@ -42,9 +42,9 @@ export function MilestoneAddForm({ projects, employees, admin, department }: {
       )}
       <input type="hidden" name="department" value={admin ? "software" : department} />
       <div className="sm:col-span-2"><Field label="Milestone" name="title" required /></div>
-      <Field label="Start" name="startDate" type="date" min={minDate} max={maxDate} />
-      <Field label="Due" required name="dueDate" type="date" min={minDate} max={maxDate} />
-      {chosen && (minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {minDate || "…"} → {maxDate || "…"}.</p>}
+      <Field label="Start" name="startDate" type="date" min={admin ? undefined : minDate} max={admin ? undefined : maxDate} />
+      <Field label="Due" required name="dueDate" type="date" min={admin ? undefined : minDate} max={admin ? undefined : maxDate} />
+      {chosen && (minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {minDate || "…"} → {maxDate || "…"}.{admin ? " As Super Admin you can go outside them; the project dates then move too." : ""}</p>}
       <fieldset className="sm:col-span-2">
         <legend className="mb-1.5 text-sm font-medium">Employees on this milestone</legend>
         {employees.length === 0 ? <p className="text-sm text-muted">No employee logins yet.</p> : (

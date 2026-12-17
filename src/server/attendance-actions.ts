@@ -21,6 +21,7 @@ export async function endDayAction() {
   const leave = profile ? await Leave.findOne({ employee: profile._id, date }).select("type fromTime toTime").lean() : null;
   await Attendance.updateOne({ username: user.username, date, endedAt: null }, { $set: { endedAt: now, earlyMinutes: isWeekend(date) ? 0 : dayResult(leave, record.checkedInAt, now).early } });
   revalidatePath("/dashboard");
+  revalidatePath("/productivity");
 }
 
 /** "Start my day": saves the time once for today. Pressing it again changes nothing. */
@@ -39,4 +40,5 @@ export async function startDayAction() {
     { upsert: true }
   );
   revalidatePath("/dashboard");
+  revalidatePath("/productivity");
 }

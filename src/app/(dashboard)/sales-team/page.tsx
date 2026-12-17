@@ -88,7 +88,7 @@ export default async function SalesTeamPage({ searchParams }: { searchParams: Pr
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link prefetch={false} href={`?edit=${user.username}&year=${year || "all"}&month=${month || "all"}`} className="inline-flex h-10 items-center rounded-xl border border-line px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50">Manage targets & rate</Link>
-                  <Link prefetch={false} href={`/my-targets?seller=${user.username}`} className="inline-flex h-10 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white">Targets & history</Link>
+                  <Link prefetch={false} href={`/my-targets?seller=${user.username}`} className="brand-gradient inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold text-white">Targets & history</Link>
                 </div>
               </article>
             );

@@ -7,7 +7,11 @@ import { connectDb } from "@/lib/db";
 import { pageOf, limitOf, skipOf, type SearchParams } from "@/lib/pagination";
 import { formatDateTime } from "@/lib/utils";
 import { markNoticesReadAction } from "@/server/notice-actions";
+import { CompanyItem } from "@/models/company-item";
 import { Notice } from "@/models/notice";
+
+/** The task a company-task notice is about, so a notice for a task that was deleted can be left out. */
+const companyTitleOf = (text: string) => (/^New company task: (.+)\. Take it if you can\.$/.exec(text) ?? /took “(.+)” back\./.exec(text))?.[1];
 
 export const metadata = { title: "Notifications" };
 
@@ -15,11 +19,15 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const user = await requireUser();
   const page = pageOf(await searchParams);
   await connectDb();
-  const [items, total, unread] = await Promise.all([
+  const [found, total, unread] = await Promise.all([
     Notice.find({ to: user.username }).sort({ createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Notice.countDocuments({ to: user.username }),
     Notice.countDocuments({ to: user.username, read: false }),
   ]);
+
+  const titles = found.map((n) => companyTitleOf(n.text)).filter((t): t is string => !!t);
+  const alive = titles.length ? new Set((await CompanyItem.find({ title: { $in: titles } }).select("title").lean()).map((t) => t.title.toLowerCase())) : new Set<string>();
+  const items = found.filter((n) => { const t = companyTitleOf(n.text); return !t || alive.has(t.toLowerCase()); });
 
   return (
     <>

@@ -106,8 +106,8 @@ export default async function IssuesPage({ searchParams }: { searchParams: Promi
           rows={rows}
           rowKey={(r) => String(r._id)}
           columns={[
-            { header: "Issue", cell: (r) => <span>{r.title} <span className="font-normal text-muted">· {r.code}</span></span> },
-            { header: "Project", cell: (r) => projectName.get(r.projectCode) ?? r.projectCode },
+            { header: "Issue ID", cell: (r) => <strong title={r.title}>{r.code}</strong> },
+            { header: "Project", cell: (r) => <span title={projectName.get(r.projectCode)}>{r.projectCode}</span> },
             { header: "Status", cell: (r) => <Badge tone={STATUS_TONE[r.status as IssueStatus]}>{ISSUE_STATUSES[r.status as IssueStatus]}</Badge> },
             { header: "Priority", cell: (r) => <Badge tone={PRIORITY_TONE[r.priority as IssuePriority]}>{ISSUE_PRIORITIES[r.priority as IssuePriority]}</Badge> },
             ...(user.role === "superadmin" ? [{ header: "Sent to", cell: (r: (typeof rows)[number]) => (r.audience ? AUDIENCE_SHORT[r.audience as keyof typeof AUDIENCE_SHORT] : "Creator only") }] : []),

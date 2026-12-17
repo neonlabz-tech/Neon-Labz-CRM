@@ -5,7 +5,7 @@ import { requireAction } from "@/lib/auth";
 import { addDays, todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { param, type SearchParams } from "@/lib/pagination";
-import { accountFilter, activeEmployees, hiddenWorkFor, isMarketingAccount, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter } from "@/lib/project-access";
+import { scopedProjects, activeEmployees, hiddenWorkFor, isMarketingAccount, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter } from "@/lib/project-access";
 import { TASK_STATUS } from "@/lib/projects";
 import { Project } from "@/models/project";
 import { Task } from "@/models/task";
@@ -20,7 +20,7 @@ const ORDER: Record<string, number> = { "in-progress": 0, "not-started": 1, comp
 
 /** Everyone a Project Manager (or Marketing head) monitors, and what each of them is working on. The Super Admin sees it in the PM View and the MD View. */
 export default async function TeamPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const user = await requireAction("projects.manage");
+  const user = await requireAction("team.monitor");
   const sp = await searchParams;
   const admin = user.role === "superadmin";
   const pm = param(sp, "pm");
@@ -36,7 +36,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     // A Project Manager or Marketing head never sees the Other team's work.
     hiddenWorkFor(user.role),
     admin ? User.find({ role: { $in: ["pm", "marketing"] } }).select("username fullName").sort({ username: 1 }).lean() : [],
-    visibleProjectFilter(user).then(async (visible) => Project.find({ $and: [{ archived: false }, visible, ...(admin && pm ? [accountFilter(pm), { clientCode: { $nin: await ownOnlyClientCodes() } }] : [])] }).select("code name").lean()),
+    visibleProjectFilter(user).then(async (visible) => Project.find({ $and: [{ archived: false }, visible, ...(admin && pm ? [(await scopedProjects(pm)), { clientCode: { $nin: await ownOnlyClientCodes() } }] : [])] }).select("code name").lean()),
   ]);
   // Software people for a Project Manager, marketing people for a Marketing head. The Super Admin also sees the Other team, in both.
   const members = people.filter((p) => {

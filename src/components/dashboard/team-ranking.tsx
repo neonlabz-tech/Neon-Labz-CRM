@@ -56,7 +56,7 @@ export async function TeamRanking({ year, month, prefix }: { year: string; month
       )}
       {rows.length > CARD_LIMIT && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[32rem] text-left text-sm">
+          <table className="border-collapse [&_td]:border [&_th]:border [&_td]:border-[#d9d2ee] [&_th]:border-[#d9d2ee] w-full min-w-[32rem] text-left text-sm">
             <thead><tr className="border-b border-line text-xs uppercase tracking-wide text-muted"><th className="py-2 pr-3">Rank</th><th className="py-2 pr-3">Name</th><th className="py-2 pr-3 text-right">Collected</th><th className="py-2 pr-3 text-right">Target</th><th className="py-2 pr-3">Progress</th></tr></thead>
             <tbody>
               {rows.map((row, index) => (

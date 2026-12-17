@@ -15,7 +15,7 @@ import { Meeting } from "@/models/meeting";
 import type { ActionState } from "@/types";
 
 export async function saveMeetingAction(_: ActionState, formData: FormData): Promise<ActionState> {
-  const user = await requireAction("projects.manage");
+  const user = await requireAction("meetings.manage");
   const parsed = meetingSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const { id, status, audience: sent, ...data } = parsed.data;
@@ -50,7 +50,7 @@ export async function saveMeetingAction(_: ActionState, formData: FormData): Pro
 }
 
 export async function deleteMeetingAction(id: string): Promise<ActionState> {
-  const user = await requireAction("projects.manage");
+  const user = await requireAction("meetings.manage");
   await connectDb();
   const meeting = isId(id) ? await Meeting.findById(id) : null;
   if (!meeting || !(await findProject(user, meeting.projectCode))) return fail("Meeting not found.");

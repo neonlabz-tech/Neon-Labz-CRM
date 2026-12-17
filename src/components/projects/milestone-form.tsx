@@ -22,10 +22,10 @@ export function MilestoneForm({ projectCode, type, allowed, employees, milestone
       <input type="hidden" name="projectCode" value={projectCode} />
       {milestone && <input type="hidden" name="id" value={milestone.id} />}
       <div className="sm:col-span-2"><Field label="Milestone" name="title" defaultValue={milestone?.title} required /></div>
-      <Field label="Start" name="startDate" type="date" defaultValue={milestone?.startDate} min={minDate || undefined} max={maxDate || undefined} readOnly={locked} />
-      <Field label="Due" required name="dueDate" type="date" defaultValue={milestone?.dueDate} min={minDate || undefined} max={maxDate || undefined} readOnly={locked} />
+      <Field label="Start" name="startDate" type="date" defaultValue={milestone?.startDate} min={admin ? undefined : minDate || undefined} max={admin ? undefined : maxDate || undefined} readOnly={locked} />
+      <Field label="Due" required name="dueDate" type="date" defaultValue={milestone?.dueDate} min={admin ? undefined : minDate || undefined} max={admin ? undefined : maxDate || undefined} readOnly={locked} />
       {locked && <p className="text-xs text-warning sm:col-span-2">The milestone dates can only be changed up to 2 days before the due date. Ask the Super Admin to change them.</p>}
-      {(minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {minDate || "…"} → {maxDate || "…"}.</p>}
+      {(minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {minDate || "…"} → {maxDate || "…"}.{admin ? " As Super Admin you can go outside them; the project dates then move too." : ""}</p>}
       {admin && !milestone && type === "both" ? (
         <>
           <SelectField label="Send to" required name="audience" defaultValue="both">

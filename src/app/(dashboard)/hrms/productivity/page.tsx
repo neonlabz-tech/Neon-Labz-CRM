@@ -120,7 +120,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
     list.push({ code: t.code, title: t.title, project: project?.name ?? "", projectCode: project?.code ?? "", status: t.status, statusLabel: TASK_STATUS[t.status as keyof typeof TASK_STATUS] ?? t.status, tone: tone(t.status), dueDate: t.dueDate, late });
     lists.set(t.assigneeCode, list);
   }
-  applyCompanyWork(rows, work, from, to, today, first);
+  applyCompanyWork(rows, work, from, to);
   for (const c of converted) {
     const row = rows.get(c.salesOwner);
     if (!row) continue;
@@ -177,7 +177,7 @@ export default async function HrmsProductivityPage({ searchParams }: { searchPar
           <input type="hidden" name="team" value={team} />
           <label className="grid gap-1 text-xs font-medium text-muted">From<input type="date" name="from" defaultValue={from} max={today} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-ink" /></label>
           <label className="grid gap-1 text-xs font-medium text-muted">To<input type="date" name="to" defaultValue={to} max={today} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-ink" /></label>
-          <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Apply</button>
+          <button className="brand-gradient rounded-lg px-4 py-2 text-sm font-semibold text-white">Apply</button>
         </form>}
       </div>
 

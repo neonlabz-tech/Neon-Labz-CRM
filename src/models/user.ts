@@ -15,11 +15,16 @@ const schema = new mongoose.Schema(
     email: { type: String, trim: true, lowercase: true, default: "" },
     phone: { type: String, trim: true, default: "" },
     address: { type: String, trim: true, default: "" },
+    /** Set by the Super Admin (People & logins): this employee also plans milestones and tasks like a team lead. */
+    teamLead: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
 schema.index({ createdAt: -1 });
 schema.index({ role: 1, email: 1 });
+
+// A model that was loaded before the teamLead field existed is replaced while developing.
+if (process.env.NODE_ENV !== "production" && mongoose.models.User && !mongoose.models.User.schema.path("teamLead")) mongoose.deleteModel("User");
 
 export type UserDoc = InferSchemaType<typeof schema>;
 export const User: Model<UserDoc> = (mongoose.models.User as Model<UserDoc>) || mongoose.model<UserDoc>("User", schema);

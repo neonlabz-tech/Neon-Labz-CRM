@@ -10,14 +10,14 @@ import { DialogButton } from "@/components/ui/dialog-button";
 import { InlineForms } from "@/components/ui/dialog-shell";
 import { richToHtml } from "@/lib/rich-text";
 import type { Role } from "@/lib/permissions";
-import { canManageDepartment, MILESTONE_STATUS, taskStatusKeys, TASK_STATUS, type Department, type ProjectType } from "@/lib/projects";
+import { canManageDepartment, MILESTONE_STATUS, taskStatusKeys, TASK_STATUS, type Department, type ProjectRole, type ProjectType } from "@/lib/projects";
 
 type Person = { username: string; label: string };
 export type BoardMilestone = { _id: unknown; title: string; department: string; status: string; startDate?: string; dueDate?: string; assignees: string[] };
-export type BoardTask = { _id: unknown; milestoneId: unknown; code: string; title: string; priority: string; assigneeCode: string; startDate?: string; dueDate?: string; description?: string; status: string; estimatedHours?: number };
+export type BoardTask = { _id: unknown; milestoneId: unknown; code: string; title: string; priority: string; assigneeCode: string; startDate?: string; dueDate?: string; description?: string; status: string; estimatedHours?: number; taskType?: string };
 
 type Props = {
-  projectCode: string; type: ProjectType; role: Role; username: string;
+  projectCode: string; type: ProjectType; role: ProjectRole; username: string;
   milestones: BoardMilestone[]; tasks: BoardTask[]; lanes: Department[];
   software: Person[]; marketing: Person[]; mixed: Person[];
   /** The project's own dates, which every milestone must stay inside. */
@@ -42,7 +42,7 @@ export function MilestonesBoard({ projectCode, type, role, username, milestones,
           const canAdd = manager || (isEmployee && !finished);
           const views: (TaskView & { _id: string })[] = rows.map((t) => ({
             _id: String(t._id), id: String(t._id), code: t.code, title: t.title, priority: t.priority, assigneeCode: t.assigneeCode,
-            startDate: t.startDate ?? "", dueDate: t.dueDate ?? "", description: richToHtml(t.description ?? ""), status: t.status, estimatedHours: t.estimatedHours ?? 0,
+            startDate: t.startDate ?? "", dueDate: t.dueDate ?? "", description: richToHtml(t.description ?? ""), status: t.status, estimatedHours: t.estimatedHours ?? 0, taskType: t.taskType ?? "",
           }));
           return (
             <Card key={id} data-ms={id} className="border-transparent bg-gradient-to-b from-[#1c2142] via-[#4b1fa8] to-[#1c2142] text-white">
