@@ -1,7 +1,6 @@
 /** Shared by the Content Tracker page, its table and its server actions. */
 export const APPROVAL_STATUS = ["Pending", "Approved"] as const;
 export const PUBLISH_STATUS = ["Pending", "Approved"] as const;
-export type TrackStatus = (typeof APPROVAL_STATUS)[number];
 
 /** Content types offered the first time the tracker is used. The team can add more from the dropdown itself. */
 export const DEFAULT_CONTENT_TYPES = ["Awareness", "Engagement", "Promotional", "Educational", "Lead generation", "Brand story", "Festive / Seasonal"] as const;

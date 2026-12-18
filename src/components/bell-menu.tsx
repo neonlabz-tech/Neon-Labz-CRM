@@ -4,6 +4,7 @@ import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { markNoticeReadAction, markNoticesReadAction } from "@/server/notice-actions";
+import { kindOf, UNREAD_ROW, withTitle } from "@/components/notice-style";
 import { cn } from "@/lib/utils";
 
 type Item = { id: string; text: string; link: string; read: boolean; when: string };
@@ -59,12 +60,22 @@ export function BellMenu({ unread, items }: { unread: number; items: Item[] }) {
             {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing new.</li>}
             {items.map((n) => {
               const unreadNow = !isRead(n);
-              const body = (<><p className={cn("text-sm", unreadNow && "font-semibold")}>{n.text}</p><p className="mt-0.5 text-xs text-muted">{n.when}</p></>);
+              const { Icon, tint } = kindOf(n.text);
+              const body = (
+                <span className="flex items-start gap-3">
+                  <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", unreadNow ? tint : "bg-slate-100 text-slate-500")}><Icon className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-sm leading-snug", unreadNow ? "font-medium" : "text-ink/70")}>{withTitle(n.text)}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{n.when}</span>
+                  </span>
+                  {unreadNow && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-label="Unread" />}
+                </span>
+              );
               return (
-                <li key={n.id} className={cn(unreadNow && "bg-brand-50/60")}>
+                <li key={n.id} className={cn(unreadNow && UNREAD_ROW)}>
                   {n.link
-                    ? <Link prefetch={false} href={n.link} onClick={() => { readOne(n); setOpen(false); }} className="block px-4 py-3 hover:bg-brand-50">{body}</Link>
-                    : <button type="button" onClick={() => readOne(n)} className="block w-full px-4 py-3 text-left hover:bg-brand-50">{body}</button>}
+                    ? <Link prefetch={false} href={n.link} onClick={() => { readOne(n); setOpen(false); }} className="block px-4 py-3">{body}</Link>
+                    : <button type="button" onClick={() => readOne(n)} className="block w-full px-4 py-3 text-left">{body}</button>}
                 </li>
               );
             })}

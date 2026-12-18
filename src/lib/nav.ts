@@ -155,10 +155,6 @@ const GROUPS: AreaGroup[] = [
           { href: "/special-clients/info", label: "Client info" },
         ],
       },
-      {
-        title: "Company milestones", icon: "milestones",
-        tabs: [{ href: "/company-tasks", label: "Company milestones", action: "company.view" }],
-      },
     ],
   },
   {
@@ -167,6 +163,7 @@ const GROUPS: AreaGroup[] = [
       { title: "Clients", icon: "clients", superGroup: "Clients", superRank: 0, label: (role) => (role === "superadmin" ? "All clients" : "Clients"), tabs: [{ href: "/clients", label: "Clients", action: "clients.view" }] },
       { title: "Packages", icon: "packages", superGroup: "Work", tabs: [{ href: "/packages", label: "Packages", action: "packages.view" }] },
       { title: "Finance", icon: "finance", superGroup: "Work", label: (role) => (role === "superadmin" ? "Finance" : "Payroll & expenses"), tabs: [{ href: "/finance", label: "Finance", action: "payroll.manage" }] },
+      { title: "Company milestones", icon: "milestones", tabs: [{ href: "/company-tasks", label: "Company milestones", action: "company.view" }] },
     ],
   },
   {
@@ -185,7 +182,7 @@ const GROUPS: AreaGroup[] = [
       { title: "Activity log", icon: "audit", superGroup: "HRMS", tabs: [{ href: "/audit", label: "Activity log", action: "audit.view" }] },
     ],
   },
-  { title: "Account", areas: [{ title: "Notifications", icon: "notifications", tabs: [{ href: "/notifications", label: "Notifications" }] }, { title: "My activity", icon: "activity", tabs: [{ href: "/activity", label: "My activity", action: "tasks.work" }] }, { title: "My account", icon: "account", tabs: [{ href: "/account", label: "My account" }] }] },
+  { title: "Account", areas: [{ title: "Notifications", icon: "notifications", tabs: [{ href: "/notifications", label: "Notifications" }] }, { title: "History", icon: "activity", tabs: [{ href: "/activity", label: "History", action: "tasks.work" }] }, { title: "My account", icon: "account", tabs: [{ href: "/account", label: "My account" }] }] },
 ];
 
 type Ranked = NavItem & { _g: string; _r: number };

@@ -15,4 +15,4 @@ export async function peekSeq(key: string): Promise<number> {
   return (row?.seq ?? 0) + 1;
 }
 
-export { clientCode, issueCode, leadId, manualSaleCode, projectCode, quoteNumber, saleCode, taskCode } from "./counters-format";
+export { clientCode, issueCode, leadId, projectCode, quoteNumber, saleCode, taskCode } from "./counters-format";

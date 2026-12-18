@@ -26,5 +26,3 @@ export function clientWorkFilter(role: string): Record<string, unknown> {
   if (role === "marketing") return { $and: [shared, { $or: [{ workType: { $in: ["marketing", "both"] } }, { ...legacy, service: new RegExp(MARKETING_WORDS, "i") }] }] };
   return {};
 }
-
-export const worksFor = (type: string, lane: "software" | "marketing") => type === "both" || type === lane;

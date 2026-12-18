@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Card, PageHeader, Stat } from "@/components/ui/card";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { Card, ColorCard, PageHeader } from "@/components/ui/card";
 import { SearchBar } from "@/components/ui/list-controls";
 import { Badge } from "@/components/ui/badge";
 import { requireAction } from "@/lib/auth";
@@ -15,7 +16,7 @@ import { Project } from "@/models/project";
 import { Task } from "@/models/task";
 import { CompanyItem } from "@/models/company-item";
 import { ensureCompanyMigrated } from "@/lib/company-migrate";
-import { AlertTriangle, CheckCircle2, Clock, ListTodo } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, ListTodo, Sparkles, Trophy } from "lucide-react";
 
 export const metadata = { title: "My projects & tasks" };
 
@@ -82,19 +83,40 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
+      <AutoRefresh />
       <PageHeader title="My Tasks" subtitle="Your tasks. Open a project to add tasks and move them along." />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="To Do" value={count("not-started")} icon={<ListTodo className="h-5 w-5" />} />
-        <Stat label="In Progress" value={count("in-progress")} icon={<Clock className="h-5 w-5" />} />
-        <Stat label="Open & past due" value={overdue} icon={<AlertTriangle className="h-5 w-5" />} />
-        <Stat label="Completed or Done" value={count("completed") + count("waiting") + count("done")} icon={<CheckCircle2 className="h-5 w-5" />} />
+        {/* One colour each: indigo, teal, pink, lime. */}
+        <ColorCard tone={0} colors="border border-[#a5a8f5] bg-[#f5f4ff] text-[#6366f1]" label="To Do" value={count("not-started")} icon={<ListTodo className="h-5 w-5" />} />
+        <ColorCard tone={1} colors="border border-[#6fd3cb] bg-[#eefaf9] text-[#14a39a]" label="In Progress" value={count("in-progress")} icon={<Clock className="h-5 w-5" />} />
+        <ColorCard tone={2} colors="border border-[#f2a0c4] bg-[#fef3f8] text-[#e0558f]" label="Open & past due" value={overdue} icon={<AlertTriangle className="h-5 w-5" />} />
+        <ColorCard tone={3} colors="border border-[#b5d66e] bg-[#f7fbea] text-[#6b9a1d]" label="Completed or Done" value={count("completed") + count("waiting") + count("done")} icon={<CheckCircle2 className="h-5 w-5" />} />
       </div>
 
       {company.length > 0 && (
         <>
           <h2 className="mb-3 text-lg font-bold">My company tasks</h2>
           <ul className="mb-8 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
-            {company.map((c) => (
+            {company.map((c) => c.status === "done" ? (
+              // Finished and approved: a thank-you highlight.
+              <li key={c.id} className="relative flex flex-wrap items-center justify-between gap-3 border-l-4 border-[#10b981] bg-gradient-to-r from-[#dcf5e9] via-[#f0fbf6] to-white px-4 py-4 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white text-[#d99a06] shadow-sm ring-1 ring-[#f3e2a6]"><Trophy className="h-5 w-5" /></span>
+                  <div>
+                    <p className="font-bold text-[#0b5d42]">{c.title}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs font-medium text-[#0b7a55]">
+                      <Sparkles className="h-3.5 w-3.5" />Thank you for taking this on. Great work, you earned 2 points!
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">Company task{c.group ? ` · ${c.group}` : ""}{c.dueDate ? ` · due ${c.dueDate}` : ""}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-[#fdf3cf] px-2.5 py-1 text-xs font-bold text-[#9a6a07] ring-1 ring-[#f3e2a6]">+2 points</span>
+                  <Badge tone="success">Done</Badge>
+                  <Link prefetch={false} href="/company-tasks" className="font-semibold text-brand-700 hover:underline">Open</Link>
+                </div>
+              </li>
+            ) : (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <div>
                   <p className="font-semibold">{c.title}</p>
@@ -102,7 +124,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
                 </div>
                 <div className="flex items-center gap-2">
                   {c.dueDate && c.dueDate < today && c.status === "taken" && <Badge tone="danger">Late</Badge>}
-                  <Badge tone={c.status === "done" ? "success" : c.status === "completed" ? "brand" : "info"}>{c.status === "completed" ? "Ready for review" : c.status === "done" ? "Done" : "Taken"}</Badge>
+                  <Badge tone={c.status === "completed" ? "brand" : "info"}>{c.status === "completed" ? "Ready for review" : "Taken"}</Badge>
                   <Link prefetch={false} href="/company-tasks" className="font-semibold text-brand-700 hover:underline">Open</Link>
                 </div>
               </li>

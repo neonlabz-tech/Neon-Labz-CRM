@@ -16,12 +16,14 @@ import { Notice } from "@/models/notice";
 import { StartDay } from "@/components/start-day";
 import { requireUser } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
+import { withNames } from "@/lib/notice-names";
+import { kindOf, UNREAD_ROW, withTitle } from "@/components/notice-style";
 
 export const metadata = { title: "Dashboard" };
 
 async function Notices({ username }: { username: string }) {
   await connectDb();
-  const items = await Notice.find({ to: username, read: false }).sort({ createdAt: -1 }).limit(10).lean();
+  const items = await withNames(await Notice.find({ to: username, read: false }).sort({ createdAt: -1 }).limit(10).lean());
   if (items.length === 0) return null;
   return (
     <Card className="mt-6">
@@ -29,13 +31,20 @@ async function Notices({ username }: { username: string }) {
         <h2 className="font-semibold">New for you</h2>
         <form action={markNoticesReadAction}><Button type="submit" size="sm" variant="ghost">Mark all as read</Button></form>
       </div>
-      <ul className="divide-y divide-line text-sm">
-        {items.map((n) => (
-          <li key={String(n._id)} className="py-2.5">
-            {n.link ? <NoticeLink id={String(n._id)} link={n.link}>{n.text}</NoticeLink> : n.text}
-            <span className="ml-2 text-xs text-muted">{formatDateTime(n.createdAt)}</span>
-          </li>
-        ))}
+      <ul className="space-y-2 text-sm">
+        {items.map((n) => {
+          const { Icon, tint } = kindOf(n.text);
+          const text = withTitle(n.text);
+          return (
+            <li key={String(n._id)} className={`flex items-start gap-3 rounded-xl px-3 py-2.5 ${UNREAD_ROW}`}>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${tint}`}><Icon className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1 pt-0.5 leading-snug">
+                {n.link ? <NoticeLink id={String(n._id)} link={n.link}>{text}</NoticeLink> : <span className="font-medium">{text}</span>}
+                <span className="mt-0.5 block text-xs text-muted">{formatDateTime(n.createdAt)}</span>
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );

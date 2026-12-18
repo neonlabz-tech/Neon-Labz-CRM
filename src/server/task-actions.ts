@@ -69,7 +69,7 @@ export async function saveTaskAction(_: ActionState, formData: FormData): Promis
     if (!canManageDepartment(projectRole(user), project.type, lane)) return fail("You cannot manage tasks in this part of the project.");
     if (assigneeCode && !(await validEmployeeCodes([assigneeCode], user)).length) return fail("Choose an active person from the list.");
     // The Super Admin can give a task to any active person, whatever their team; a manager keeps to the lane's own team.
-    if (assigneeCode && user.role !== "superadmin" && !user.lead && (await marketingUsernames()).has(assigneeCode) !== (lane === "marketing")) return fail(lane === "marketing" ? "Choose someone from the marketing team." : "Choose someone from the software team.");
+    if (assigneeCode && user.role !== "superadmin" && (await marketingUsernames()).has(assigneeCode) !== (lane === "marketing")) return fail(lane === "marketing" ? "Choose someone from the marketing team." : "Choose someone from the software team.");
     if (assigneeCode && milestone.assignees.length && !milestone.assignees.includes(assigneeCode)) {
       // The Super Admin reassigns freely: the person is added to the milestone, so the task and its project show on their side.
       if (user.role !== "superadmin") return fail("Assign that employee to this milestone first.");

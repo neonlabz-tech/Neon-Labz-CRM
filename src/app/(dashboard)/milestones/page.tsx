@@ -17,7 +17,7 @@ import { connectDb } from "@/lib/db";
 import { keepOwn, ownView } from "@/lib/own";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { scopedProjects, teamPeople, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
-import { canManageDepartment, projectRole, MILESTONE_STATUS, type Department, type ProjectType } from "@/lib/projects";
+import { canManageDepartment, partOf, projectRole, MILESTONE_STATUS, type Department, type ProjectType } from "@/lib/projects";
 import { formatDay } from "@/lib/utils";
 import { Milestone } from "@/models/milestone";
 import { Project } from "@/models/project";
@@ -53,7 +53,7 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
   const conditions: Record<string, unknown>[] = [
     { projectId: { $in: projects.map((p) => p._id) } },
     // On a project that has both parts, a Project Manager sees the software milestones and Marketing sees the marketing ones.
-    ...(user.role === "pm" || user.lead ? [{ department: "software" }] : user.role === "marketing" ? [{ department: "marketing" }] : []),
+    ...(user.role === "pm" || user.role === "marketing" || user.lead ? [{ department: partOf(user) }] : []),
     // The Super Admin looking at one account sees that account's part of each project.
     ...(scopePeople ? [{ assignees: { $in: scopePeople } }] : admin && pm ? [{ department: isMarketingAccount(pm) ? "marketing" : "software" }] : []),
     ...(hidden.milestones.length ? [{ _id: { $nin: hidden.milestones } }] : []),
@@ -73,7 +73,7 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
   const [rawProjectMilestones, rawProjectTasks, people, marketingSet, others] = await Promise.all([
     Milestone.find({ projectId: { $in: shownIds } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
     Task.find({ projectId: { $in: shownIds } }).select("projectId milestoneId code title status priority assigneeCode startDate dueDate description department taskType").sort({ createdAt: 1 }).lean(),
-    activeEmployees(user.role),
+    activeEmployees(user.role, true),
     marketingUsernames(),
     user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
   ]);
@@ -111,7 +111,7 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
   };
   const boardDialog = (project: (typeof projects)[number], trigger: React.ReactNode, milestone?: string) => <BoardTrigger code={project.code} milestone={milestone}>{trigger}</BoardTrigger>;
   // The Assigned filter lists the people of the part the signed-in person runs; the Super Admin sees everyone.
-  const assignable = employees.filter((e) => admin || (user.role === "marketing" ? marketingSet.has(e.username) : !marketingSet.has(e.username)));
+  const assignable = employees.filter((e) => admin || (partOf(user) === "marketing" ? marketingSet.has(e.username) : !marketingSet.has(e.username)));
   const keep = { ...keepOwn(own), ...(pm ? { pm } : {}) };
   // Add a milestone from here. The Super Admin chooses which team it goes to; a project manager or marketing head adds to their own part.
   const canAdd = can(user.role, "projects.manage", user.hr, user.lead);
@@ -127,7 +127,7 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
       </PageHeader>
       {adding && (
         <Panel title="Add milestone" subtitle={admin ? "Choose the project and who it goes to." : "Choose the project."} closeHref={base}>
-          <MilestoneAddForm projects={addable.map((p) => ({ code: p.code, name: p.name, type: p.type as ProjectType, startDate: p.startDate ?? "", dueDate: p.dueDate ?? "" }))} employees={admin ? mixed : user.role === "marketing" ? marketing : software} admin={admin} department={user.role === "marketing" ? "marketing" : "software"} />
+          <MilestoneAddForm projects={addable.map((p) => ({ code: p.code, name: p.name, type: p.type as ProjectType, startDate: p.startDate ?? "", dueDate: p.dueDate ?? "" }))} employees={admin ? mixed : partOf(user) === "marketing" ? marketing : software} admin={admin} department={partOf(user)} />
         </Panel>
       )}
       {admin && <AccessBar own={own} editable pm={pm} path="/milestones" accounts={accounts.map((a) => ({ username: a.username, label: a.fullName ? `${a.fullName} (${a.username})` : a.username }))} />}

@@ -1,58 +1,33 @@
 import Link from "next/link";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { DialogButton } from "@/components/ui/dialog-button";
 import { formatDateTime } from "@/lib/utils";
 import { MyTaskTypes } from "@/components/projects/my-task-types";
 import { EmptyState, PageHeader } from "@/components/ui/card";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
-import { otherUsernames, visibleProjectFilter } from "@/lib/project-access";
-import { Milestone } from "@/models/milestone";
-import { Project } from "@/models/project";
-import { Notice } from "@/models/notice";
+import { otherUsernames } from "@/lib/project-access";
+import { myProjectsFor, newWorkByProject } from "@/lib/my-projects";
 import { SpecialClient } from "@/models/special";
-import { Task } from "@/models/task";
 
 export const metadata = { title: "My projects" };
 
 export default async function MyProjectsPage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
   const user = await requireAction("tasks.work");
   await connectDb();
-  // An employee sees the projects they are on. A Project Manager or Marketing head sees only the projects where work was given to them,
-  // not every project they manage (those are under Projects).
-  const mine = user.role === "employee" ? {} : await (async () => {
-    const [viaMilestone, viaTask] = await Promise.all([Milestone.distinct("projectId", { assignees: user.username }), Task.distinct("projectId", { assigneeCode: user.username })]);
-    return { archived: false, $or: [{ assignees: user.username }, { marketingAssignees: user.username }, { _id: { $in: [...viaMilestone, ...viaTask] } }] };
-  })();
-  const [allProjects, unread] = await Promise.all([
-    Project.find({ $and: [await visibleProjectFilter({ role: user.role, username: user.username }), mine] }).select("code name clientName clientCode dueDate").sort({ createdAt: -1 }).limit(50).lean(),
-    // Notifications of each project, shown as a count on its card until the project itself is opened (reading them in the bell does not clear it).
-    Notice.aggregate<{ _id: string; n: number }>([{ $match: { to: user.username, projectSeen: false, link: /^\/projects\// } }, { $group: { _id: "$link", n: { $sum: 1 } } }]),
+  const [projects, unread] = await Promise.all([
+    myProjectsFor(user),
+    // New work given to this person on each project, shown as a count on its card until the project itself is opened (reading it in the bell does not clear it).
+    newWorkByProject(user.username),
   ]);
-  // An employee no longer sees a project where all their own tasks are finished. A milestone they are named on only counts as open work while it has no tasks yet.
-  // A project they are on with no work of theirs yet still shows, so they can add tasks.
-  let projects = allProjects;
-  if (user.role === "employee" && allProjects.length) {
-    const ids = allProjects.map((p) => p._id);
-    const [myTasks, myMilestones, milestonesWithTasks] = await Promise.all([
-      Task.find({ projectId: { $in: ids }, assigneeCode: user.username }).select("projectId status").lean(),
-      Milestone.find({ projectId: { $in: ids }, assignees: user.username }).select("projectId status").lean(),
-      Task.distinct("milestoneId", { projectId: { $in: ids } }),
-    ]);
-    const hasTasks = new Set(milestonesWithTasks.map(String));
-    const withWork = new Set([...myTasks, ...myMilestones].map((w) => String(w.projectId)));
-    const withOpenWork = new Set([
-      ...myTasks.filter((t) => t.status !== "done").map((t) => String(t.projectId)),
-      ...myMilestones.filter((m) => m.status !== "done" && !hasTasks.has(String(m._id))).map((m) => String(m.projectId)),
-    ]);
-    projects = allProjects.filter((p) => !withWork.has(String(p._id)) || withOpenWork.has(String(p._id)));
-  }
   // Special clients the Super Admin sent to the Other team (or to the team lead): shown here as cards, because they are not projects yet.
   const sentWhere = (user.role === "employee" && (await otherUsernames()).has(user.username) ? ["other", `fl:${user.username}`] : []).concat(user.lead ? ["lead"] : []);
   const sent = sentWhere.length ? await SpecialClient.find({ sentTo: { $in: sentWhere } }).select("code name type sentAt clientCode").sort({ sentAt: -1 }).limit(50).lean() : [];
-  const unreadOf = (code: string) => unread.find((u) => u._id === `/projects/${code}`)?.n ?? 0;
+  const unreadOf = (code: string) => unread.get(`/projects/${code}`) ?? 0;
 
   return (
     <>
+      <AutoRefresh />
       <PageHeader title="My projects" subtitle="Projects you are working on. Open one to add tasks and move them along." />
       {projects.length === 0 && sent.length === 0 ? (
         <EmptyState title="No projects yet" text="Work given to you shows up here." />

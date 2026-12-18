@@ -5,8 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DialogShell } from "./dialog-shell";
 
-export { useModal } from "./dialog-shell";
-
 function iconFor(title: string) {
   if (/^(add|new|create|record|schedule)/i.test(title)) return <Plus className="h-5 w-5" />;
   if (/^(edit|review)/i.test(title)) return <Pencil className="h-5 w-5" />;

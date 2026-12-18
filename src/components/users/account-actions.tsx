@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toast";
 import { deleteUserAction, revealPasswordAction, saveAccountAction, verifyAdminPasswordAction } from "@/server/user-actions";
-import { PasswordInput } from "@/components/auth/password-field";
 
 const box = "m-auto h-fit max-h-none overflow-hidden whitespace-normal bg-white text-left text-sm font-normal normal-case w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-line p-6 shadow-2xl backdrop:bg-ink/40";
 const input = "mt-1.5 h-11 w-full rounded-xl border border-line px-3.5 text-sm";

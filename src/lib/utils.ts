@@ -14,7 +14,7 @@ export function initials(name: string) {
 }
 
 export function formatDateTime(value: Date | string) {
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" }).format(new Date(value));
 }
 
 /** "4 Nov 2026" from a YYYY-MM-DD string. */

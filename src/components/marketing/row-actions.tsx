@@ -4,8 +4,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { PdfLink } from "@/components/ui/pdf-link";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { IconLink } from "@/components/ui/icon-link";
-import { deleteInfoAction, deletePlanAction, deleteReportAction } from "@/server/marketing-actions";
-
+import { deleteInfoAction, deleteReportAction } from "@/server/marketing-actions";
 
 export function InfoRowActions({ clientCode, readOnly = false }: { clientCode: string; readOnly?: boolean }) {
   if (readOnly) return <PdfLink kind="info" id={clientCode} />;
@@ -14,16 +13,6 @@ export function InfoRowActions({ clientCode, readOnly = false }: { clientCode: s
       <PdfLink kind="info" id={clientCode} />
       <IconLink href={`/marketing/info/${clientCode}`} label="Open"><Pencil /></IconLink>
       <ConfirmButton icon={<Trash2 className="h-4 w-4" />} label="Delete" title="Delete this info document?" text="Saved logins for this client are removed too." confirmLabel="Delete" run={() => deleteInfoAction(clientCode)} />
-    </div>
-  );
-}
-
-export function PlanRowActions({ id }: { id: string }) {
-  return (
-    <div className="flex gap-2">
-      <PdfLink kind="plan" id={id} />
-      <IconLink href={`/marketing/plans/${id}`} label="Open"><Pencil /></IconLink>
-      <ConfirmButton icon={<Trash2 className="h-4 w-4" />} label="Delete" title="Delete this plan?" text="This cannot be undone." confirmLabel="Delete" run={() => deletePlanAction(id)} />
     </div>
   );
 }

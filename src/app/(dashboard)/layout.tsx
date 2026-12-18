@@ -9,11 +9,10 @@ import { Sidebar } from "@/components/sidebar";
 import { TopBar } from "@/components/top-bar";
 import { requireUser } from "@/lib/auth";
 import { openCompanyTasks } from "@/lib/company-open";
-import { connectDb } from "@/lib/db";
 import { followUpNotice } from "@/lib/follow-up-notice";
 import { navFor } from "@/lib/nav";
 import { can, ROLE_LABEL } from "@/lib/permissions";
-import { Notice } from "@/models/notice";
+import { unseenProjectUpdates } from "@/lib/my-projects";
 
 export default async function DashboardLayout({ children, modal }: { children: React.ReactNode; modal: React.ReactNode }) {
   const user = await requireUser();
@@ -24,7 +23,7 @@ export default async function DashboardLayout({ children, modal }: { children: R
     user.role === "sales" || user.role === "superadmin" ? followUpNotice(user.username, user.role) : Promise.resolve(),
     openCompanyTasks(user.username, user.role),
     // New things on the person's projects (added to a milestone, a new task...) that they have not opened yet: a badge on "My projects & tasks".
-    can(user.role, "tasks.work") ? connectDb().then(() => Notice.countDocuments({ to: user.username, projectSeen: false, link: /^\/projects\// })) : Promise.resolve(0),
+    can(user.role, "tasks.work") ? unseenProjectUpdates(user) : Promise.resolve(0),
   ]);
   const collapsed = (await cookies()).get("nl_sidebar")?.value === "1";
   const groups = navFor(user.role, user.hr, user.lead);

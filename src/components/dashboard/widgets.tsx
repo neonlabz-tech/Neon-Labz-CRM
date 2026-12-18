@@ -55,10 +55,6 @@ export function ChartGrid({ children, cols = 2 }: { children: React.ReactNode; c
   return <div className={cn("mb-5 grid gap-4 [&>*]:min-w-0", cols === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2")}>{children}</div>;
 }
 
-export function Progress({ value }: { value: number }) {
-  return <div className="h-2.5 rounded-full bg-brand-50"><div className="brand-gradient h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
-}
-
 /** Two tabs that keep the chosen period in the address. */
 export function Tabs({ items, current, base }: { items: { id: string; label: string }[]; current: string; base: URLSearchParams }) {
   return (

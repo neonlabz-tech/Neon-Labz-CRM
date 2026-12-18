@@ -15,7 +15,7 @@ import { hoursLabel, todayISO } from "@/lib/dates";
 import { keepOwn, ownView } from "@/lib/own";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { scopedProjects, teamPeople, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
-import { canManageDepartment, projectRole, TASK_STATUS, type Department, type ProjectType } from "@/lib/projects";
+import { canManageDepartment, partOf, projectRole, TASK_STATUS, type Department, type ProjectType } from "@/lib/projects";
 import { richToHtml } from "@/lib/rich-text";
 import { formatDay } from "@/lib/utils";
 import { deleteTaskAction } from "@/server/task-actions";
@@ -45,7 +45,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const [projects, accounts, people, marketingSet, others, hidden] = await Promise.all([
     Project.find({ $and: [{ archived: false }, await visibleProjectFilter(user), ...(own ? [{ owner: user.username }] : []), ...(pm ? [(await scopedProjects(pm)), ...(own ? [] : [{ clientCode: { $nin: await ownOnlyClientCodes() } }])] : [])] }).select("code name type").lean(),
     admin && !own ? User.find({ role: { $in: ["pm", "marketing"] } }).select("username fullName").sort({ username: 1 }).lean() : [],
-    activeEmployees(user.role),
+    activeEmployees(user.role, true),
     marketingUsernames(),
     user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
     // A Project Manager or Marketing head never sees the Other team's work.
@@ -54,7 +54,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // The Assigned filter lists the people of the part the signed-in person runs; the Super Admin sees everyone.
   const assignable = people
     .filter((e) => e.role === "employee" || admin || e.username === user.username)
-    .filter((e) => admin || (user.role === "marketing" ? marketingSet.has(e.username) : !marketingSet.has(e.username)))
+    .filter((e) => admin || (partOf(user) === "marketing" ? marketingSet.has(e.username) : !marketingSet.has(e.username)))
     .map((e) => ({ value: e.username, label: e.fullName ? `${e.fullName} (${e.username})` : e.username }));
   const byId = new Map(projects.map((p) => [String(p._id), p]));
   const rx = q ? new RegExp(escapeRegex(q), "i") : null;
@@ -63,7 +63,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const scopePeople = admin && pm ? await teamPeople(pm) : null;
   const conditions: Record<string, unknown>[] = [
     { projectId: { $in: projects.map((p) => p._id) } },
-    ...(user.role === "pm" || user.lead ? [{ department: "software" }] : user.role === "marketing" ? [{ department: "marketing" }] : []),
+    ...(user.role === "pm" || user.role === "marketing" || user.lead ? [{ department: partOf(user) }] : []),
     ...(scopePeople ? [{ assigneeCode: { $in: scopePeople } }] : admin && pm ? [{ department: isMarketingAccount(pm) ? "marketing" : "software" }] : []),
     ...(hidden.people.length ? [{ assigneeCode: { $nin: hidden.people } }, { milestoneId: { $nin: hidden.milestones } }] : []),
     ...(assigned ? [{ assigneeCode: assigned }] : []),
@@ -91,7 +91,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     const manageable = list.filter((p) => parts(p.type).length > 0);
     const [ms, people, marketingSet, otherSet] = await Promise.all([
       Milestone.find({ projectId: { $in: manageable.map((p) => p._id) } }).select("projectId title department status assignees startDate dueDate").sort({ createdAt: 1 }).lean(),
-      activeEmployees(user.role),
+      activeEmployees(user.role, true),
       marketingUsernames(),
       user.role === "superadmin" ? otherUsernames() : Promise.resolve(new Set<string>()),
     ]);

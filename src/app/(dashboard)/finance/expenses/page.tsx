@@ -10,7 +10,7 @@ import { AddLink, Panel } from "@/components/ui/panel";
 import { RowActions } from "@/components/ui/row-actions";
 import { connectDb } from "@/lib/db";
 import { todayISO } from "@/lib/dates";
-import { DEFAULT_CATEGORIES, monthLabel, periodRegex, dateRange, readPeriod } from "@/lib/finance";
+import { DEFAULT_CATEGORIES, monthLabel, dateRange, readPeriod } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { isId } from "@/lib/project-access";

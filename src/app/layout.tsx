@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
-import { SpeedInsights } from "@vercel/speed-insights/next"
 
 const font = localFont({ src: "./fonts/jakarta.woff2", variable: "--font-jakarta", display: "swap", weight: "200 800" });
 

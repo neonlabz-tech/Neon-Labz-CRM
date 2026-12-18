@@ -146,8 +146,7 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
   const marketingSet = await marketingUsernames();
   // People of the Other team (no admin) can go on either team, but only the Super Admin picks them.
   const anyTeam = user.role === "superadmin" ? await otherUsernames() : new Set<string>();
-  // A team lead plans the whole project, so they may put any employee on a milestone, whichever team it is.
-  const inTeam = (a: string, department: Department) => Boolean(user.lead) || anyTeam.has(a) || marketingSet.has(a) === (department === "marketing");
+  const inTeam = (a: string, department: Department) => anyTeam.has(a) || marketingSet.has(a) === (department === "marketing");
   const teamOf = (department: Department) => all.filter((a) => inTeam(a, department));
   // With both teams the people picked are split between the two milestones; otherwise they must all belong to the one team.
   if (departments.length === 1 && all.some((a) => !inTeam(a, departments[0] ?? "software"))) {

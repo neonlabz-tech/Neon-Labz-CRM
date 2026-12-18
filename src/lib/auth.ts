@@ -1,38 +1,97 @@
 import "server-only";
 import { cache } from "react";
+import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { connectDb } from "./db";
 import { env } from "./env";
+import { clockMinutes, isWeekend, WORK_END } from "./attendance";
+import { todayISO } from "./dates";
 import { writeAudit } from "./audit";
 import { can, isHr, isTeamLead, type Action, type Role } from "./permissions";
 import { User } from "@/models/user";
 import type { SessionUser } from "@/types";
 
-const SESSION_COOKIE = "neon_session";
-const SESSION_DAYS = 7;
+// A new cookie name: sessions made before the daily sign-out was added (they lasted 7 days) are simply not used any more.
+export const SESSION_COOKIE = "neon_sid";
+/*
+ * Staff (everyone except the Super Admin): sign-in is open on working days from OPENS to 5:30 PM, the session ends at 5:30 PM, and on
+ * Saturday and Sunday they cannot sign in at all. The Super Admin has no limit: signs in at any time and stays signed in until they
+ * sign out (or SUPERADMIN_DAYS pass). The 3:00 AM rule below is only for the cases that are left (it is the fallback end of a session).
+ */
+/** true = staff can sign in only on working days between OPENS and 5:30 PM, and are signed out at 5:30 PM. false (for testing) = no such limit. */
+export const STAFF_HOURS_LIMIT = true;
+const SUPERADMIN_DAYS = 7;
+const SESSION_END_HOUR = 3;
+const SESSION_MIN_HOURS = 2;
+const COLOMBO_OFFSET = 19_800_000;
+/** Staff can sign in from this time on a weekday. */
+export const OPENS = "08:00";
+const toMin = (hhmm: string) => { const [h = 0, m = 0] = hhmm.split(":").map(Number); return h * 60 + m; };
+
+/**
+ * For a staff login: "weekend" all day Saturday and Sunday (company leave), then on working days "after" from 5:30 PM and "before" until 8:00 AM.
+ * Otherwise "". The CRM is closed to them then. The Super Admin is never blocked.
+ */
+export function closedNow(role: Role, now = new Date()): "" | "before" | "after" | "weekend" {
+  if (!STAFF_HOURS_LIMIT || role === "superadmin") return "";
+  if (isWeekend(todayISO(now))) return "weekend";
+  const minutes = clockMinutes(now);
+  return minutes >= toMin(WORK_END) ? "after" : minutes < toMin(OPENS) ? "before" : "";
+}
+
+/** When a session that starts at `from` (milliseconds) ends. */
+export function sessionEnd(from = Date.now(), role?: Role): number {
+  // The Super Admin is not signed out each day: the session lasts SUPERADMIN_DAYS unless they sign out themselves.
+  if (role === "superadmin") return from + SUPERADMIN_DAYS * 86_400_000;
+  const day = todayISO(new Date(from));
+  if (STAFF_HOURS_LIMIT && role && !isWeekend(day)) {
+    const close = new Date(`${day}T${WORK_END}:00+05:30`).getTime();
+    if (close > from) return close;
+  }
+  const local = from + COLOMBO_OFFSET;
+  let end = Math.floor(local / 86_400_000) * 86_400_000 + SESSION_END_HOUR * 3_600_000;
+  if (end - local < SESSION_MIN_HOURS * 3_600_000) end += 86_400_000;
+  return end - COLOMBO_OFFSET;
+}
 
 const key = () => new TextEncoder().encode(env.jwtSecret());
 
 export const hashPassword = (value: string) => bcrypt.hash(value, 10);
 export const verifyPassword = (value: string, hash: string) => bcrypt.compare(value, hash);
 
-export async function createSession(username: string, role: Role) {
+/** Returns the session's own id and when it ends, so the Activity log can pair a sign-in with its sign-out. */
+export async function createSession(username: string, role: Role): Promise<{ sid: string; expiresAt: Date }> {
+  const sid = randomUUID();
+  const end = sessionEnd(Date.now(), role);
   const token = await new SignJWT({ role })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(username)
+    .setJti(sid)
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_DAYS}d`)
+    .setExpirationTime(Math.floor(end / 1000))
     .sign(key());
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: SESSION_DAYS * 86400,
+    maxAge: Math.max(60, Math.floor((end - Date.now()) / 1000)),
   });
+  return { sid, expiresAt: new Date(end) };
+}
+
+/** The id of the session in this browser, or "" when there is none (or it is an older one without an id). */
+export async function currentSessionId(): Promise<string> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return "";
+  try {
+    return (await jwtVerify(token, key())).payload.jti ?? "";
+  } catch {
+    return "";
+  }
 }
 
 export async function destroySession() {
@@ -50,7 +109,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   }
   await connectDb();
   const user = await User.findOne({ username, active: true })
-    .select("username role fullName email mustChangePassword teamLead")
+    .select("username role fullName email mustChangePassword teamLead leadDepartment")
     .lean();
   if (!user) return null;
   return {
@@ -61,12 +120,14 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     mustChangePassword: user.mustChangePassword,
     hr: user.role === "employee" && isHr(user.username),
     lead: user.role === "employee" && (isTeamLead(user.username) || Boolean(user.teamLead)),
+    leadDepartment: user.leadDepartment === "marketing" ? "marketing" : "software",
   };
 });
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  // "?s=0" tells the login page to clear a leftover cookie (for example, the account was switched off), so the two pages never bounce between each other.
+  if (!user) redirect("/login?s=0");
   return user;
 }
 

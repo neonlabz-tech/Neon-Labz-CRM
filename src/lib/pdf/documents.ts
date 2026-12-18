@@ -1,4 +1,4 @@
-import { cleanRich, packageScopeHtml, richToHtml } from "@/lib/rich-text";
+import { cleanRich, richToHtml } from "@/lib/rich-text";
 import type { InferSchemaType } from "mongoose";
 import { docDate, extractScopeBullets, money, renderBrandDocument, type BrandModel } from "./brand";
 import { escapeHtml, formatCoverDate, wrapLetterhead } from "./letterhead";
@@ -8,7 +8,6 @@ import { resolveIcon } from "../package-icons";
 export type Assets = { logo: string; font: string };
 
 type Text = string | null | undefined;
-type Row = Record<string, Text>;
 
 function text(value: unknown): string {
   return value === null || value === undefined ? "" : String(value);

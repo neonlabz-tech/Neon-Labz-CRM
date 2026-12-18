@@ -91,15 +91,19 @@ export async function savePlanAction(_: ActionState, formData: FormData): Promis
   redirect("/marketing/plans");
 }
 
-export async function deletePlanAction(id: string): Promise<ActionState> {
+/** Deletes the plans that were ticked in the list. */
+export async function deletePlansAction(ids: string[]): Promise<ActionState> {
   const user = await requireAction("marketing.manage");
+  const wanted = [...new Set(ids.filter(isId))].slice(0, 200);
+  if (!wanted.length) return fail("Choose at least one plan.");
   await connectDb();
-  const plan = isId(id) ? await MarketingPlan.findByIdAndDelete(id).select("pdfUrl").lean() : null;
-  if (!plan) return fail("Plan not found.");
-  if (plan.pdfUrl) await deleteFromR2(plan.pdfUrl);
-  await writeAudit(user.username, "marketing.plan.deleted", { id });
+  const plans = await MarketingPlan.find({ _id: { $in: wanted } }).select("pdfUrl").lean();
+  if (!plans.length) return fail("Plans not found.");
+  await MarketingPlan.deleteMany({ _id: { $in: plans.map((p) => p._id) } });
+  for (const plan of plans) if (plan.pdfUrl) await deleteFromR2(plan.pdfUrl);
+  await writeAudit(user.username, "marketing.plan.deleted", { count: plans.length });
   revalidatePath("/marketing/plans");
-  return done("Plan deleted.");
+  return done(`${plans.length} plan${plans.length === 1 ? "" : "s"} deleted.`);
 }
 
 const MAX_IMAGES = 12;
