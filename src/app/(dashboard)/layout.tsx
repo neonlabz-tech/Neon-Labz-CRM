@@ -4,6 +4,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ScoreChip } from "@/components/score-chip";
 import { AreaTabs } from "@/components/area-tabs";
 import { HourlyCheer } from "@/components/hourly-cheer";
+import { NavProgress } from "@/components/nav-progress";
 import { SeasonalGreeting } from "@/components/seasonal-greeting";
 import { Sidebar } from "@/components/sidebar";
 import { TopBar } from "@/components/top-bar";
@@ -26,14 +27,15 @@ export default async function DashboardLayout({ children, modal }: { children: R
     can(user.role, "tasks.work") ? unseenProjectUpdates(user) : Promise.resolve(0),
   ]);
   const collapsed = (await cookies()).get("nl_sidebar")?.value === "1";
-  const groups = navFor(user.role, user.hr, user.lead);
+  const groups = navFor(user.role, user.hr, user.lead, user.extra);
   // Company tasks this person can still take: a badge on "Company milestones" until they take one.
   const badges: Record<string, number> = { "/company-tasks": openTasks, "/my-projects": newWork };
   const name = user.fullName || user.username;
-  const roleLabel = `${user.hr ? "HR" : user.lead ? "Team Lead" : ROLE_LABEL[user.role]} · ${user.username}`;
+  const roleLabel = `${user.hr ? "HR" : user.lead ? "Team Lead" : user.accessRoleName || ROLE_LABEL[user.role]} · ${user.username}`;
   const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Colombo" }).format(new Date());
   return (
     <div className="min-h-screen lg:flex">
+      <NavProgress />
       <SeasonalGreeting />
       <HourlyCheer name={name} />
       <Sidebar groups={groups} badges={badges} name={name} roleLabel={roleLabel} collapsedByDefault={collapsed} bell={<div className="flex items-center gap-1.5"><ScoreChip username={user.username} role={user.role} /><NotificationBell username={user.username} /></div>} />

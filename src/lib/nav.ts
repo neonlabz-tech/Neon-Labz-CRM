@@ -28,7 +28,7 @@ const GROUPS: AreaGroup[] = [
       // Productivity (with Start / End my day) is the first entry of Work.
       { title: "Productivity", icon: "productivity", tabs: [{ href: "/productivity", label: "Productivity", action: "tasks.work" }] },
       {
-        title: "Sales", icon: "leads", superGroup: "Teams", label: (role) => (role === "superadmin" ? "Sales team (SD)" : "Sales"),
+        title: "Sales", icon: "leads", superGroup: "Overview", label: (role) => (role === "superadmin" ? "Sales team (SD)" : "Sales"),
         tabs: [
           { href: "/sales-overview", label: "Overview", action: "sales.targets" },
           { href: "/leads", label: "Leads", action: "leads.manage" },
@@ -62,7 +62,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Software team (PM)", icon: "projects", roles: ["superadmin"], scope: "PM", superGroup: "Teams",
+        title: "Software team (PM)", icon: "projects", roles: ["superadmin"], scope: "PM", superGroup: "Overview",
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -74,7 +74,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Marketing team (MD)", icon: "info", roles: ["superadmin"], scope: "MD", superGroup: "Teams",
+        title: "Marketing team (MD)", icon: "info", roles: ["superadmin"], scope: "MD", superGroup: "Overview",
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -89,7 +89,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Other team (FL)", icon: "freelance", roles: ["superadmin"], scope: "OTHER", superGroup: "Teams",
+        title: "Other team (FL)", icon: "freelance", roles: ["superadmin"], scope: "OTHER", superGroup: "Overview",
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -98,7 +98,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Team lead (TL)", icon: "teamlead", roles: ["superadmin"], scope: "LEAD", superGroup: "Teams",
+        title: "Team lead (TL)", icon: "teamlead", roles: ["superadmin"], scope: "LEAD", superGroup: "Overview",
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -107,7 +107,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "HR team (HR)", icon: "hrteam", roles: ["superadmin"], scope: "HR", superGroup: "Teams",
+        title: "HR team (HR)", icon: "hrteam", roles: ["superadmin"], scope: "HR", superGroup: "Overview",
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -187,7 +187,7 @@ const GROUPS: AreaGroup[] = [
 
 type Ranked = NavItem & { _g: string; _r: number };
 
-export function navFor(role: Role, hr = false, lead = false): NavGroup[] {
+export function navFor(role: Role, hr = false, lead = false, extra: readonly Action[] = []): NavGroup[] {
   const built = GROUPS.map((group) => ({
     title: group.title,
     items: group.areas.flatMap((area): Ranked[] => {
@@ -195,9 +195,9 @@ export function navFor(role: Role, hr = false, lead = false): NavGroup[] {
       if (area.title === "Dashboard" && !hr && (role === "employee" || role === "pm" || role === "marketing")) return [];
       if ((area.roles && !area.roles.includes(role)) || area.hideFor?.includes(role)) return [];
       const scope = area.scope ?? "";
-      const tabs = area.tabs.filter((tab) => !tab.action || can(role, tab.action, hr, lead)).map(({ href, label, scoped }) => ({ href, label, scoped: Boolean(scoped) }));
+      const tabs = area.tabs.filter((tab) => !tab.action || can(role, tab.action, hr, lead, extra)).map(({ href, label, scoped }) => ({ href, label, scoped: Boolean(scoped) }));
       const first = tabs[0];
-      if (!first || (area.action && !can(role, area.action, hr, lead))) return [];
+      if (!first || (area.action && !can(role, area.action, hr, lead, extra))) return [];
       const own = Boolean(area.own);
       const query = own ? "?own=1" : scope && first.scoped ? `?pm=${scope}` : "";
       return [{ href: `${first.href}${query}`, label: area.label?.(role) ?? area.title, icon: area.icon, own, scope, match: tabs.map((t) => t.href), tabs: tabs.length > 1 ? tabs : [], _g: (role === "superadmin" && area.superGroup) || group.title, _r: role === "superadmin" ? area.superRank ?? 0 : 0 }];

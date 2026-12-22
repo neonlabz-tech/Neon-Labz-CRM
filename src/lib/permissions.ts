@@ -94,7 +94,8 @@ export const TEAM_LEADS: readonly string[] = [];
 export const isTeamLead = (username: string) => TEAM_LEADS.includes(username.trim().toUpperCase());
 const LEAD_ACTIONS: readonly Action[] = ["projects.view", "projects.manage", "teamlead.view"];
 
-export function can(role: Role, action: Action, hr = false, lead = false): boolean {
+export function can(role: Role, action: Action, hr = false, lead = false, extra: readonly Action[] = []): boolean {
+  if (role === "employee" && extra.includes(action)) return true;
   if (hr && role === "employee" && HR_ACTIONS.includes(action)) return true;
   if (lead && role === "employee" && LEAD_ACTIONS.includes(action)) return true;
   return (ACTIONS[action] as readonly Role[]).includes(role);

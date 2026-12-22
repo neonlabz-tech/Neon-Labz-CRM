@@ -10,6 +10,7 @@ import { open } from "@/lib/secrets";
 import { roleFromUsername } from "@/lib/permissions";
 import { MIN_PASSWORD } from "@/schemas/auth";
 import { User } from "@/models/user";
+import { AccessSetting } from "@/models/access-setting";
 import { PasswordReset } from "@/models/password-reset";
 import type { ActionState } from "@/types";
 
@@ -69,6 +70,16 @@ export async function deleteUserAction(username: string): Promise<ActionState> {
   await writeAudit(admin.username, "user.deleted", { username });
   revalidatePath("/users");
   return done(`${username} was deleted.`);
+}
+
+/** The Super Admin switches the staff sign-in hours on or off (8:00 AM to 5:30 PM on working days). It decides the next sign-ins; sessions already open keep the end time they were given. */
+export async function setStaffHoursAction(on: boolean): Promise<ActionState> {
+  const admin = await requireAction("users.manage");
+  await connectDb();
+  await AccessSetting.updateOne({ key: "access" }, { $set: { staffHours: Boolean(on) } }, { upsert: true });
+  await writeAudit(admin.username, on ? "access.staffhours.on" : "access.staffhours.off");
+  revalidatePath("/dashboard");
+  return done(on ? "Staff sign-in hours are on." : "Staff sign-in hours are off. Staff can sign in at any time.");
 }
 
 /** The Super Admin makes an employee a team lead of the Tech (software) or Marketing part, or takes it away (department ""). */

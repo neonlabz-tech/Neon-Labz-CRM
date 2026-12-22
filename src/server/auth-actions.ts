@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { passwordFields } from "@/lib/accounts";
 import { timeLabel } from "@/lib/attendance";
+import { staffHoursOn } from "@/lib/access";
 import { parseDevice } from "@/lib/device";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -49,7 +50,7 @@ export async function loginAction(_: ActionState, formData: FormData): Promise<A
     return fail("Username or password is incorrect.");
   }
   if (!user.active) return fail("This account is switched off. Ask the Super Admin to turn it on.");
-  const closed = closedNow(user.role);
+  const closed = closedNow(user.role, new Date(), await staffHoursOn());
   if (closed) {
     await writeAudit(user.username, "login.denied", { reason: closed === "weekend" ? "weekend" : "after-hours", ...device });
     return fail(closed === "weekend" ? "Hey Buddy! Sign-in is not available on Saturday and Sunday. Please come back on Monday." : `Hey Buddy! Sign-in is not available right now. Please wait until ${timeLabel(OPENS)}.`);

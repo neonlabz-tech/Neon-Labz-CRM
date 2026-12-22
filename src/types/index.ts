@@ -1,4 +1,4 @@
-import type { Role } from "@/lib/permissions";
+import type { Action, Role } from "@/lib/permissions";
 
 export type SessionUser = {
   username: string;
@@ -12,6 +12,9 @@ export type SessionUser = {
   lead: boolean;
   /** The part of a project a team lead plans: Tech (software) or Marketing. */
   leadDepartment: "software" | "marketing";
+  /** What the custom role given to this employee (People & logins) also lets them open, and its name. */
+  extra: readonly Action[];
+  accessRoleName: string;
 };
 
 export type ActionState = { ok: boolean; message: string; errors?: Record<string, string> };

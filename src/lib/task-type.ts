@@ -18,6 +18,25 @@ export const TASK_TYPES = [
 
 export type TaskType = (typeof TASK_TYPES)[number][0];
 
+/**
+ * How much a task of each type is worth in a Marketing person's score: a bigger kind of work counts for more.
+ * A score is the weight of the tasks finished divided by the weight of the tasks given. Software and Sales tasks always count 1.
+ * (Team task updates of the Marketing head are not his tasks at all, see isTeamUpdate; for everyone else on the team they count 1.)
+ */
+export const TYPE_POINTS: Record<TaskType, number> = {
+  ads: 3,
+  blog: 3,
+  reports: 3,
+  seo: 2,
+  research: 2,
+  email: 2,
+  meetings: 2,
+  social: 2,
+  captions: 1,
+  team: 1,
+  other: 1,
+};
+
 const RULES: [TaskType, RegExp][] = [
   // Setting up a business account, page or profile, and social media work: one type.
   ["social", /(account\s*(set ?up|creation|opening)|set ?up\s.*accounts?|(create|open|new)\s.*(account|page|profile)|(page|profile|business (suite|manager))\s*(set ?up|creation))/i],

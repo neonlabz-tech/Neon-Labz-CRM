@@ -178,10 +178,9 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
     if (!teamOf(department).length) {
       return fail(departments.length > 1 ? `Choose at least one ${department === "marketing" ? "marketing" : "software"} employee, because this goes to both teams.` : "Assign at least one employee to this milestone.");
     }
-    if (department === "marketing") {
-      if (!admin && !guestClient && data.startDate && !dateIsAllowed(data.startDate, existing?.startDate ?? "")) return fail("Start date cannot be before today.");
-      if (!admin && !guestClient && !dateIsAllowed(data.dueDate, existing?.dueDate ?? "")) return fail("Due date cannot be before today.");
-    }
+    // No milestone, Tech or Marketing, can start or end on a day that has passed (a date already saved on it may stay). The Super Admin may.
+    if (!admin && !guestClient && data.startDate && !dateIsAllowed(data.startDate, existing?.startDate ?? "")) return fail("Start date cannot be before today.");
+    if (!admin && !guestClient && !dateIsAllowed(data.dueDate, existing?.dueDate ?? "")) return fail("Due date cannot be before today.");
   }
 
   const removed: string[] = [];
