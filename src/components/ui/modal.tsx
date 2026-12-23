@@ -37,7 +37,12 @@ export function Modal({ title, subtitle, closeHref, children }: { title?: string
       title={title}
       subtitle={subtitle}
       icon={iconFor(title ?? "")}
-      onLeave={() => (closeHref ? router.push(closeHref) : router.back())}
+      onLeave={() => {
+        // Close the window at once, then go: a slow page no longer leaves the window on screen while the next page loads.
+        ref.current?.close();
+        if (closeHref) router.push(closeHref);
+        else router.back();
+      }}
       className="w-[min(62rem,calc(100vw-1rem))]"
     >
       {children}

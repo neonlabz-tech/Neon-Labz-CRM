@@ -8,7 +8,7 @@ import { tableStyles } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
 
 export type RankItem = { code: string; title: string; project: string; projectCode: string; status: string; statusLabel: string; tone: "success" | "info" | "warning" | "brand"; dueDate: string; late: boolean };
-export type RankRow = { rank: number | null; score: number | null; username: string; name: string; team: "software" | "marketing" | "sales"; assigned: number; overdue: number; overdueDays: number; completed: number; converted: number; leave: number; nonApproved: number; items: RankItem[]; /** Tasks still to do or in progress right now. */ pending?: number; /** Finished work counted, and how much 1st to 3rd place needs. */ done?: number; podiumMin?: number };
+export type RankRow = { rank: number | null; score: number | null; username: string; name: string; team: "software" | "marketing" | "sales"; assigned: number; overdue: number; overdueDays: number; completed: number; converted: number; leave: number; nonApproved: number; items: RankItem[]; /** Tasks still to do or in progress right now. */ pending?: number; /** Marketing only: the points of the tasks given and finished, by task type. */ assignedW?: number; completedW?: number; /** Finished work counted, and how much 1st to 3rd place needs. */ done?: number; podiumMin?: number };
 
 const TEAM_LABEL = { software: "Software", marketing: "Marketing", sales: "Sales" } as const;
 const TEAM_TONE = { software: "brand", marketing: "warning", sales: "success" } as const;

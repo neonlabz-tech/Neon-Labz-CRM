@@ -23,6 +23,8 @@ import { PasswordReset } from "@/models/password-reset";
 import { Project } from "@/models/project";
 import { Task } from "@/models/task";
 import { PeriodFilter } from "@/components/finance/period-filter";
+import { StaffHoursSwitch } from "./staff-hours-switch";
+import { staffHoursOn } from "@/lib/access";
 import { CompanyTarget } from "./company-target";
 import { TeamRanking } from "./team-ranking";
 import { companyGoals, periodTarget } from "@/lib/sales-targets";
@@ -48,6 +50,7 @@ export async function AdminDashboard({ username, sp }: { username: string; sp: S
         <Tabs items={[{ id: "company", label: "Company" }, { id: "own", label: "Own projects" }]} current={board} base={base} />
         <PeriodFilter year={year} month={month} basePath="/dashboard" keep={{ board }} />
       </div>
+      <StaffHoursSwitch on={await staffHoursOn()} />
       {board === "own" ? <Own username={username} prefix={prefix} /> : <Company prefix={prefix} note={note} year={year} month={month} />}
     </>
   );

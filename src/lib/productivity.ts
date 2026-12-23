@@ -5,8 +5,8 @@ import { connectDb } from "@/lib/db";
 import { activeEmployees, marketingUsernames } from "@/lib/project-access";
 import { companyGoals } from "@/lib/sales-targets";
 import { companyWork, type CompanyWork } from "@/lib/company-bonus";
-import { scoreStartDate, scoreStartTime } from "@/lib/score-start";
-import { typeOfTask } from "@/lib/task-type";
+import { personalStarts, scoreStartDate, scoreStartTime, type PersonalStarts } from "@/lib/score-start";
+import { TYPE_POINTS, typeOfTask } from "@/lib/task-type";
 import { Client } from "@/models/client";
 import { ContentItem } from "@/models/content-track";
 import { MarketingPlan } from "@/models/marketing-plan";
@@ -28,17 +28,22 @@ const OPEN = ["not-started", "in-progress"];
 /** Points each company task marked Done adds to the score. */
 export const COMPANY_TASK_POINTS = 2;
 
-/** Tasks (or conversions) a person must finish in the period to be eligible for 1st, 2nd or 3rd place. It is the same 25 for every period. */
-export const PODIUM_MIN_DONE = 25;
+/** The Marketing head earns this for each Team task update he finishes (see isTeamUpdate), up to TEAM_UPDATE_MAX in all. */
+export const TEAM_UPDATE_POINTS = 0.5;
+export const TEAM_UPDATE_MAX = 10;
+
+/** Tasks (or conversions) a person must finish in the period to be eligible for 1st, 2nd or 3rd place. It is the same 30 for every period. */
+export const PODIUM_MIN_DONE = 30;
 export const podiumMin = (_span?: number) => PODIUM_MIN_DONE;
 /** Finished project tasks, converted clients and finished company tasks. */
 export const doneCount = (r: { completed: number; converted: number; bonus?: number }) => r.completed + r.converted + Math.round((r.bonus ?? 0) / COMPANY_TASK_POINTS);
 
 /**
  * The Marketing head (MD_ login) mostly moves along design and video cards that other teams make ("Team task updates" in the task types).
- * They count like any other task toward what he was given and finished, and toward the 25-task minimum, but they never cost him late days.
+ * That is the designers' and video editors' work, not his, so they are not tasks of his: not given, not finished, not toward the 30-task minimum,
+ * never late days. Each one he finishes only adds TEAM_UPDATE_POINTS to his score, up to TEAM_UPDATE_MAX, for managing the team.
  */
-const isTeamUpdate = (username: string, task: { title: string; taskType?: string | null }) => /^MD_/i.test(username) && typeOfTask(task) === "team";
+export const isTeamUpdate = (username: string, task: { title: string; taskType?: string | null }) => /^MD_/i.test(username) && typeOfTask(task) === "team";
 
 /**
  * Numbers the places for people already sorted best first. Only people who finished enough work can take 1st, 2nd or 3rd
@@ -52,7 +57,16 @@ export function placeRanks<T extends { completed: number; converted: number; bon
 }
 
 /** `bonus`: the points from company tasks finished (COMPANY_TASK_POINTS each). */
-export type ScoreInput = { team: Team; assigned: number; overdueDays: number; completed: number; converted: number; nonApproved: number; bonus?: number };
+export type ScoreInput = { team: Team; assigned: number; overdueDays: number; completed: number; converted: number; nonApproved: number; bonus?: number; teamBonus?: number; assignedW?: number; completedW?: number };
+
+/** A person picked by the Super Admin can have their own start moment, later than the company one: only their work from then on counts. */
+export const personalStartOf = (username: string, starts: PersonalStarts) => {
+  const own = starts[username];
+  return own?.date ? { day: own.date, at: new Date(`${own.date}T${own.time || "00:00"}:00+05:30`) } : null;
+};
+
+/** What one task is worth in the score: by its type for the Marketing team, 1 for everyone else. */
+export const weightOf = (team: Team, task: { title: string; taskType?: string | null }) => (team === "marketing" ? TYPE_POINTS[typeOfTask(task)] : 1);
 
 
 /**
@@ -87,13 +101,18 @@ export function scoreFor(r: ScoreInput, periodGoal: number): number | null {
   if (r.team === "sales") {
     if (periodGoal > 0) score = Math.min(100, (r.converted / periodGoal) * 100);
   } else if (r.assigned >= 1 || r.overdueDays > 0) {
-    const finished = r.assigned >= 1 ? Math.min(100, (r.completed / r.assigned) * 100) : 0;
+    // The weight of what was finished over the weight of what was given (the plain counts when no weights were collected).
+    const given = r.assignedW ?? r.assigned;
+    const done = r.completedW ?? r.completed;
+    const finished = r.assigned >= 1 && given > 0 ? Math.min(100, (done / given) * 100) : 0;
     // Workload: someone with only a few tasks cannot reach 100. The full share counts from PODIUM_MIN_DONE finished tasks up.
     const workload = Math.min(1, doneCount(r) / PODIUM_MIN_DONE);
     score = finished * workload - OVERDUE_PENALTY * r.overdueDays;
   }
   // Company tasks someone took and finished are extra: COMPANY_TASK_POINTS each, even for a person with no other work to measure.
   if ((r.bonus ?? 0) > 0) score = (score ?? 0) + (r.bonus ?? 0);
+  // The Marketing head's small bonus for the Team task updates he finished.
+  if ((r.teamBonus ?? 0) > 0) score = (score ?? 0) + Math.min(TEAM_UPDATE_MAX, r.teamBonus ?? 0);
   // Never above 100, even with the company task points.
   return score === null ? null : Math.min(100, Math.max(0, Math.round(score - LEAVE_PENALTY * r.nonApproved)));
 }
@@ -146,10 +165,11 @@ async function reachTimes(atHundred: string[], write: boolean): Promise<Map<stri
 }
 
 /** Everyone's counts and score for the dates from..to, ranked across the whole company. */
-export async function loadStandings(fromDay: string, to: string, startDate?: string, recordReach = false, startTime?: string): Promise<Standing[]> {
+export async function loadStandings(fromDay: string, to: string, startDate?: string, recordReach = false, startTime?: string, personal?: PersonalStarts): Promise<Standing[]> {
   const today = todayISO();
   // Nothing before the score start date counts: the period begins on that day, and a task due before it is never overdue.
   const first = startDate ?? (await scoreStartDate());
+  const ps = personal ?? (await personalStarts());
   const from = first && fromDay < first ? first : fromDay;
   // On the score start day itself, work before the chosen time is left out too.
   const at = from === first ? (startTime ?? (await scoreStartTime())) : "00:00";
@@ -157,7 +177,7 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   const end = new Date(`${to}T23:59:59.999+05:30`);
   const inRange = (d: Date | null | undefined) => Boolean(d) && (d as Date) >= start && (d as Date) <= end;
   const span = Math.max(1, Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86400000) + 1);
-  // The window that was asked for, before the score start date shortened it: this is what the 25 finished tasks are measured against.
+  // The window that was asked for, before the score start date shortened it: this is what the 30 finished tasks are measured against.
   const asked = Math.max(1, Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${fromDay}T12:00:00Z`).getTime()) / 86400000) + 1);
 
   await connectDb();
@@ -189,22 +209,29 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
     companyWork(start, end, today),
   ]);
   const usernameOf = new Map(profiles.map((e) => [String(e._id), e.username]));
-  const leaves = profiles.length ? await Leave.find({ employee: { $in: profiles.map((e) => e._id) }, date: { $gte: from, $lte: to } }).select("employee type").lean() : [];
+  const leaves = profiles.length ? await Leave.find({ employee: { $in: profiles.map((e) => e._id) }, date: { $gte: from, $lte: to } }).select("employee type date").lean() : [];
 
   const rows = new Map<string, Counts>(people.map((p) => [p.username, { username: p.username, name: p.name, team: p.team, assigned: 0, overdue: 0, overdueDays: 0, completed: 0, converted: 0, leave: 0, nonApproved: 0, left: 0, bonus: 0 }]));
   for (const t of tasks) {
     const row = rows.get(t.assigneeCode);
     if (!row) continue;
-    const teamCard = isTeamUpdate(t.assigneeCode, t);
+    const mine = personalStartOf(row.username, ps);
+    const after = (d: Date | null | undefined) => !mine || (Boolean(d) && (d as Date) >= mine.at);
+    if (isTeamUpdate(t.assigneeCode, t)) {
+      // Not his own work: no task given, none finished, never late. Each one finished in the period only earns a small management bonus.
+      if ((t.status === "completed" || t.status === "waiting" || t.status === "done") && inRange(t.completedAt ?? t.doneAt) && after(t.completedAt ?? t.doneAt)) row.teamBonus = (row.teamBonus ?? 0) + TEAM_UPDATE_POINTS;
+      continue;
+    }
     const finished = t.status === "completed" || t.status === "waiting" || t.status === "done";
-    const counts = !first || t.dueDate >= first;
-    const late = !teamCard && counts && OPEN.includes(t.status) && Boolean(t.dueDate) && t.dueDate < today;
-    const assignedNow = inRange((t as { createdAt?: Date }).createdAt);
-    const doneNow = finished && inRange(t.completedAt ?? t.doneAt);
-    if (assignedNow) row.assigned += 1;
-    if (doneNow) row.completed += 1;
+    const counts = (!first || t.dueDate >= first) && (!mine || t.dueDate >= mine.day);
+    const late = counts && OPEN.includes(t.status) && Boolean(t.dueDate) && t.dueDate < today;
+    const assignedNow = inRange((t as { createdAt?: Date }).createdAt) && after((t as { createdAt?: Date }).createdAt);
+    const doneNow = finished && inRange(t.completedAt ?? t.doneAt) && after(t.completedAt ?? t.doneAt);
+    const weight = weightOf(row.team, t);
+    if (assignedNow) { row.assigned += 1; row.assignedW = (row.assignedW ?? 0) + weight; }
+    if (doneNow) { row.completed += 1; row.completedW = (row.completedW ?? 0) + weight; }
     if (late) row.overdue += 1;
-    if (counts && !teamCard) row.overdueDays += overdueDaysOf(t, from, to, today);
+    if (counts) row.overdueDays += overdueDaysOf(t, mine && mine.day > from ? mine.day : from, to, today);
   }
   // Content Tracker rows count too, for the person now picked as Assignee, on the same day the chart uses:
   // the post date, else the schedule date, else the day the row was added. One given task, and one finished task when Publish status is Approved.
@@ -222,11 +249,14 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
       const postDay = monthsOf.get(String(c.planId))?.[mi ?? -1]?.posts?.[pi ?? -1]?.date;
       const day = postDay || c.scheduleDate || (c.createdAt ? dayFmt.format(new Date(c.createdAt)) : "");
       if (!day || day < from || day > to) continue;
+      const mineDay = personalStartOf(row.username, ps);
+      if (mineDay && day < mineDay.day) continue;
       row.assigned += 1;
-      if (c.publishStatus === "Approved") row.completed += 1;
+      row.assignedW = (row.assignedW ?? 0) + 1;
+      if (c.publishStatus === "Approved") { row.completed += 1; row.completedW = (row.completedW ?? 0) + 1; }
     }
   }
-  applyCompanyWork(rows, work, from, to);
+  applyCompanyWork(rows, work.filter((w) => { const m = personalStartOf(w.assignee, ps); return !m || Boolean(w.doneAt && w.doneAt >= m.at); }), from, to);
   for (const l of leftRows) {
     const row = rows.get(l._id);
     if (row) row.left = l.n;
@@ -242,6 +272,8 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
   for (const l of leaves) {
     const row = rows.get(usernameOf.get(String(l.employee)) ?? "");
     if (!row) continue;
+    const mineLeave = personalStartOf(row.username, ps);
+    if (mineLeave && String(l.date) < mineLeave.day) continue;
     row.leave += 1;
     if (l.type === NON_APPROVED) row.nonApproved += 1;
   }
@@ -261,13 +293,13 @@ export const STANDINGS_DAYS = 30;
  * so showing each person their own place never adds database work to the page they are on.
  */
 const standingsFrom = unstable_cache(
-  async (startDate: string, startTime: string) => {
+  async (startDate: string, startTime: string, personalJson: string) => {
     const today = todayISO();
-    const rows = await loadStandings(addDays(today, -(STANDINGS_DAYS - 1)), today, startDate, true, startTime);
+    const rows = await loadStandings(addDays(today, -(STANDINGS_DAYS - 1)), today, startDate, true, startTime, JSON.parse(personalJson) as PersonalStarts);
     return rows.filter((r) => r.score !== null).map((r) => ({ username: r.username, score: r.score as number, rank: r.rank as number, team: r.team, assigned: r.assigned, completed: r.completed, overdue: r.overdue, overdueDays: r.overdueDays, converted: r.converted, leave: r.leave, nonApproved: r.nonApproved, left: r.left, bonus: r.bonus ?? 0, done: doneCount(r) }));
   },
   // Change the version when what is counted changes, so a saved result of the old count is not reused.
-  ["company-standings-30d-v15"],
+  ["company-standings-30d-v23"],
   { revalidate: 15 * 60 }
 );
 
@@ -279,11 +311,14 @@ export type LateTask = { code: string; project: string; title: string; due: stri
  */
 export async function lateTasksOf(username: string): Promise<LateTask[]> {
   const today = todayISO();
-  const [first, time] = await Promise.all([scoreStartDate(), scoreStartTime()]);
+  const [first, time, ps] = await Promise.all([scoreStartDate(), scoreStartTime(), personalStarts()]);
+  const mine = personalStartOf(username, ps);
   const fromDay = addDays(today, -(STANDINGS_DAYS - 1));
   const from = first && fromDay < first ? first : fromDay;
   const at = from === first ? time : "00:00";
-  const start = new Date(`${from}T${at}:00+05:30`);
+  const start0 = new Date(`${from}T${at}:00+05:30`);
+  const start = mine && mine.at > start0 ? mine.at : start0;
+  const lo = mine && mine.day > from ? mine.day : from;
   const end = new Date(`${today}T23:59:59.999+05:30`);
   await connectDb();
   const [tasks] = await Promise.all([
@@ -296,7 +331,8 @@ export async function lateTasksOf(username: string): Promise<LateTask[]> {
   const out: LateTask[] = [];
   const add = (title: string, code: string, project: string, t: { status: string; dueDate: string; completedAt?: Date | null; doneAt?: Date | null }, company: boolean) => {
     if (first && t.dueDate < first) return;
-    const days = overdueDaysOf(t, from, today, today);
+    if (mine && t.dueDate < mine.day) return;
+    const days = overdueDaysOf(t, lo, today, today);
     if (days < 1) return;
     const finished = t.status === "completed" || t.status === "waiting" || t.status === "done";
     const when = t.completedAt ?? t.doneAt ?? null;
@@ -308,6 +344,6 @@ export async function lateTasksOf(username: string): Promise<LateTask[]> {
 
 /** The saved standings are kept per score start date, so changing the date shows the new scores at once. */
 export async function companyStandings() {
-  const [date, time] = await Promise.all([scoreStartDate(), scoreStartTime()]);
-  return standingsFrom(date, time);
+  const [date, time, ps] = await Promise.all([scoreStartDate(), scoreStartTime(), personalStarts()]);
+  return standingsFrom(date, time, JSON.stringify(ps));
 }

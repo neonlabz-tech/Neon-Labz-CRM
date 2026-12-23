@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { MilestoneDelete } from "@/components/projects/milestone-delete";
 import { MilestoneForm } from "@/components/projects/milestone-form";
 import { AccessBar } from "@/components/projects/access-bar";
@@ -10,10 +10,10 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
 import { Pagination, SearchBar } from "@/components/ui/list-controls";
-import { AddLink, Panel } from "@/components/ui/panel";
 import { requireAction } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { connectDb } from "@/lib/db";
+import { todayISO } from "@/lib/dates";
 import { keepOwn, ownView } from "@/lib/own";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { scopedProjects, teamPeople, activeEmployees, isMarketingAccount, hiddenWorkFor, marketingUsernames, ownOnlyClientCodes, otherUsernames, visibleProjectFilter, withoutHiddenWork } from "@/lib/project-access";
@@ -115,21 +115,20 @@ export default async function MilestonesPage({ searchParams }: { searchParams: P
   const keep = { ...keepOwn(own), ...(pm ? { pm } : {}) };
   // Add a milestone from here. The Super Admin chooses which team it goes to; a project manager or marketing head adds to their own part.
   const canAdd = can(user.role, "projects.manage", user.hr, user.lead);
-  const adding = canAdd && param(sp, "new") === "1";
-  const query = new URLSearchParams(keep).toString();
-  const base = `/milestones${query ? `?${query}` : ""}`;
-  const addable = adding ? await Project.find({ archived: false, ...(await visibleProjectFilter(user)) }).select("code name type startDate dueDate").sort({ name: 1 }).limit(300).lean() : [];
+  // The form is already on the page when it loads (a small list of projects), so the button opens it at once instead of loading the page again.
+  const found = canAdd ? await Project.find({ archived: false, ...(await visibleProjectFilter(user)) }).select("code name type startDate dueDate").sort({ name: 1 }).limit(300).lean() : [];
+  // Only the projects this person may plan in their own part (a Tech lead is not offered a Marketing project, which the save would refuse).
+  const addable = admin ? found : found.filter((p) => canManageDepartment(projectRole(user), p.type as ProjectType, partOf(user)));
 
   return (
     <>
       <PageHeader title="Milestones" subtitle="Every milestone across your projects. Click a project or milestone to see its tasks and drag them between statuses.">
-        {canAdd && <AddLink href={`/milestones?${new URLSearchParams({ ...keep, new: "1" }).toString()}`}>Add milestone</AddLink>}
+        {canAdd && (
+          <DialogButton large variant="primary" label="Add milestone" title="Add milestone" subtitle={admin ? "Choose the project and who it goes to." : "Choose the project."} headerIcon={<Plus className="h-5 w-5" />} text="Add milestone">
+            <MilestoneAddForm projects={addable.map((p) => ({ code: p.code, name: p.name, type: p.type as ProjectType, startDate: p.startDate ?? "", dueDate: p.dueDate ?? "" }))} employees={admin ? mixed : partOf(user) === "marketing" ? marketing : software} admin={admin} department={partOf(user)} today={todayISO()} />
+          </DialogButton>
+        )}
       </PageHeader>
-      {adding && (
-        <Panel title="Add milestone" subtitle={admin ? "Choose the project and who it goes to." : "Choose the project."} closeHref={base}>
-          <MilestoneAddForm projects={addable.map((p) => ({ code: p.code, name: p.name, type: p.type as ProjectType, startDate: p.startDate ?? "", dueDate: p.dueDate ?? "" }))} employees={admin ? mixed : partOf(user) === "marketing" ? marketing : software} admin={admin} department={partOf(user)} />
-        </Panel>
-      )}
       {admin && <AccessBar own={own} editable pm={pm} path="/milestones" accounts={accounts.map((a) => ({ username: a.username, label: a.fullName ? `${a.fullName} (${a.username})` : a.username }))} />}
       <SearchBar q={q} keep={keep} placeholder="Search by milestone or project" filters={[
         { name: "status", label: "All statuses", value: status, options: Object.entries(MILESTONE_STATUS).map(([value, label]) => ({ value, label })) },

@@ -3,8 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useState, type ComponentType } from "react";
-import { Crown, HeartHandshake, Laptop, BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, Wallet, X } from "lucide-react";
+import { useEffect, useState, type ComponentType } from "react";
+import { ChevronDown, Crown, HeartHandshake, Laptop, BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, Wallet, X } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { LogoDecor } from "@/components/festive-decor";
 import { logoutAction } from "@/server/auth-actions";
@@ -38,6 +38,29 @@ export function Sidebar({ groups, badges = {}, name, roleLabel, collapsedByDefau
   const current = activeItem(groups, pathname, own, params.get("pm") ?? "", params.get("work") === "1");
   const [collapsed, setCollapsed] = useState(collapsedByDefault);
   const [open, setOpen] = useState(false);
+  // Headings the person folded (kept in this browser). The group with the page they are on never stays hidden.
+  const [folded, setFolded] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("nl_nav_folded") ?? "[]");
+      // Reading the saved choice once, after the first paint, is what this effect is for.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (Array.isArray(saved)) setFolded(saved.filter((t): t is string => typeof t === "string"));
+    } catch {
+      // No saved choice: everything stays open.
+    }
+  }, []);
+  function fold(title: string) {
+    setFolded((now) => {
+      const next = now.includes(title) ? now.filter((t) => t !== title) : [...now, title];
+      try {
+        localStorage.setItem("nl_nav_folded", JSON.stringify(next));
+      } catch {
+        // Not saved; it still works until the page is reloaded.
+      }
+      return next;
+    });
+  }
 
   function toggle() {
     const next = !collapsed;
@@ -61,12 +84,18 @@ export function Sidebar({ groups, badges = {}, name, roleLabel, collapsedByDefau
         {groups.map((group, index) => (
           <div key={group.title} className={index > 0 ? "border-t-2 border-white/25 pt-3" : undefined}>
             {!compact && (
-              <p className="mb-2 mt-3 flex items-center gap-2 rounded-lg border border-fuchsia-300/30 bg-gradient-to-r from-fuchsia-500/40 to-transparent px-3 py-1.5 text-[13px] font-extrabold uppercase tracking-[0.16em] text-white shadow-sm">
+              <button
+                type="button"
+                onClick={() => fold(group.title)}
+                aria-expanded={!folded.includes(group.title) || group.items.includes(current as never)}
+                className="mb-2 mt-3 flex w-full items-center gap-2 rounded-lg border border-fuchsia-300/30 bg-gradient-to-r from-fuchsia-500/40 to-transparent px-3 py-1.5 text-left text-[13px] font-extrabold uppercase tracking-[0.16em] text-white shadow-sm hover:from-fuchsia-500/60"
+              >
                 <span aria-hidden className="h-2 w-2 rounded-full bg-fuchsia-300 shadow-[0_0_8px_2px_rgba(240,171,252,0.8)]" />
-                {group.title}
-              </p>
+                <span className="flex-1">{group.title}</span>
+                <ChevronDown aria-hidden className={cn("h-4 w-4 transition-transform", folded.includes(group.title) && !group.items.includes(current as never) && "-rotate-90")} />
+              </button>
             )}
-            <ul className="space-y-0.5">
+            <ul className={cn("space-y-0.5", !compact && folded.includes(group.title) && !group.items.includes(current as never) && "hidden")}>
               {group.items.map((item) => {
                 const Icon = ICONS[item.icon];
                 

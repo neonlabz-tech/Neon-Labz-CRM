@@ -12,17 +12,20 @@ import { saveMilestoneAction } from "@/server/project-actions";
  * Only the teams that work on the chosen project are offered; "Both teams" makes one milestone for each team.
  * A project manager adds to the software part and a marketing head to the marketing part.
  */
-export function MilestoneAddForm({ projects, employees, admin, department }: {
+export function MilestoneAddForm({ projects, employees, admin, department, today }: {
   projects: { code: string; name: string; type: ProjectType; startDate?: string; dueDate?: string }[];
   employees: { username: string; label: string }[];
   /** The Super Admin chooses the team. A project manager or marketing head adds to their own part. */
   admin: boolean;
   department: "software" | "marketing";
+  /** Today (YYYY-MM-DD, Sri Lanka). Nobody but the Super Admin can pick an earlier day. */
+  today: string;
 }) {
   const [code, setCode] = useState("");
   const chosen = projects.find((p) => p.code === code);
   const type = chosen?.type;
-  const minDate = chosen?.startDate || undefined;
+  const projectStart = chosen?.startDate || undefined;
+  const minDate = !projectStart || projectStart < today ? today : projectStart;
   const maxDate = chosen?.dueDate || undefined;
   const options = (Object.keys(AUDIENCES) as Audience[]).filter((a) => !type || audienceFits(type, a));
   return (
@@ -44,7 +47,7 @@ export function MilestoneAddForm({ projects, employees, admin, department }: {
       <div className="sm:col-span-2"><Field label="Milestone" name="title" required /></div>
       <Field label="Start" name="startDate" type="date" min={admin ? undefined : minDate} max={admin ? undefined : maxDate} />
       <Field label="Due" required name="dueDate" type="date" min={admin ? undefined : minDate} max={admin ? undefined : maxDate} />
-      {chosen && (minDate || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {minDate || "…"} → {maxDate || "…"}.{admin ? " As Super Admin you can go outside them; the project dates then move too." : ""}</p>}
+      {chosen && (projectStart || maxDate) && <p className="text-xs text-muted sm:col-span-2">Milestone dates must be within the project: {projectStart || "…"} → {maxDate || "…"}.{admin ? " As Super Admin you can go outside them; the project dates then move too." : ""}</p>}
       <fieldset className="sm:col-span-2">
         <legend className="mb-1.5 text-sm font-medium">Employees on this milestone</legend>
         {employees.length === 0 ? <p className="text-sm text-muted">No employee logins yet.</p> : (
