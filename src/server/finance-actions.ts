@@ -5,13 +5,13 @@ import { redirect } from "next/navigation";
 import { writeAudit } from "@/lib/audit";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
-import { DEFAULT_CATEGORIES } from "@/lib/finance";
+import { CLIENT_PAYMENT, DEFAULT_CATEGORIES, INCOME_CATEGORIES } from "@/lib/finance";
 import { done, fail, invalid } from "@/lib/form";
 import { commissionEarned, commissionPaid } from "@/lib/my-sales";
 import { can } from "@/lib/permissions";
 import { isId } from "@/lib/project-access";
 import { categorySchema, expenseSchema, payrollSchema, revenueSchema } from "@/schemas/finance";
-import { Expense, ExpenseCategory, Payroll, Revenue } from "@/models/finance";
+import { Expense, ExpenseCategory, IncomeCategory, Payroll, Revenue } from "@/models/finance";
 import { Employee } from "@/models/hrms";
 import { User } from "@/models/user";
 import type { ActionState } from "@/types";
@@ -84,12 +84,28 @@ export async function addCategoryAction(_: ActionState, formData: FormData): Pro
   redirect("/finance/expenses");
 }
 
+export async function addIncomeCategoryAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  const admin = await requireAction("finance.view");
+  const parsed = categorySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return invalid(parsed.error);
+  const name = parsed.data.name;
+  await connectDb();
+  const taken = [...INCOME_CATEGORIES, CLIENT_PAYMENT, ...(await IncomeCategory.find().select("name").lean()).map((c) => c.name)];
+  if (taken.some((c) => c.toLowerCase() === name.toLowerCase())) return field("name", "This category already exists.");
+  await IncomeCategory.create({ name });
+  await writeAudit(admin.username, "finance.income-category.created", { name });
+  revalidatePath("/finance", "layout");
+  redirect("/finance/revenue");
+}
+
 export async function saveRevenueAction(_: ActionState, formData: FormData): Promise<ActionState> {
   const admin = await requireAction("finance.view");
   const parsed = revenueSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const { id, ...data } = parsed.data;
   await connectDb();
+  const custom = (await IncomeCategory.find().select("name").lean()).map((c) => c.name);
+  if (![...INCOME_CATEGORIES, ...custom].includes(data.category)) return field("category", "Choose a category.");
   if (data.salesPerson && !(await User.exists({ username: data.salesPerson, role: "sales" }))) return field("salesPerson", "Choose a sales person from the list.");
   if (id) {
     const result = isId(id) ? await Revenue.updateOne({ _id: id }, data) : { matchedCount: 0 };
@@ -116,7 +132,7 @@ export async function deleteRevenueAction(id: string): Promise<ActionState> {
 export async function earnedCommissionAction(username: string, month: string): Promise<{ applies: boolean; earned: number; paid: number; due: number; rate: number; sales: number }> {
   await requireAction("payroll.manage");
   const login = String(username ?? "").toUpperCase();
-  if (!/^SD_\d{3}$/.test(login) || !/^\d{4}-\d{2}$/.test(String(month ?? ""))) return { applies: false, earned: 0, paid: 0, due: 0, rate: 0, sales: 0 };
+  if (!/^(SD|SH)_\d{3}$/.test(login) || !/^\d{4}-\d{2}$/.test(String(month ?? ""))) return { applies: false, earned: 0, paid: 0, due: 0, rate: 0, sales: 0 };
   await connectDb();
   const got = (await commissionEarned([login], month)).get(login);
   const earned = got?.earned ?? 0;

@@ -18,7 +18,7 @@ import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { keepOwn, ownLeads, ownView, salesLeads } from "@/lib/own";
-import { can, ownerScope } from "@/lib/permissions";
+import { can, ownerScope, seesSalesTeam } from "@/lib/permissions";
 import { formatDateTime, formatDay } from "@/lib/utils";
 import { dayRange, periodRange } from "@/lib/sales-range";
 import { CALL_OUTCOMES, LEAD_SERVICES, LEAD_SOURCES, LEAD_STAGES, Lead } from "@/models/lead";
@@ -48,7 +48,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const guestView = own && param(sp, "view") === "guest";
   const today = todayISO();
   const { period, picked, range } = periodRange(sp, today);
-  const admin = user.role === "superadmin" && !own;
+  const admin = seesSalesTeam(user.role) && !own;
   const canDelete = can(user.role, "leads.delete");
 
   // Whose leads, and from when. The four cards count within this; the table adds the stage, source and search on top.
@@ -80,9 +80,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   }
 
   await connectDb();
-  const sellers = user.role === "superadmin" ? await User.find({ role: "sales" }).select("username fullName").sort({ username: 1 }).lean() : [];
+  const sellers = seesSalesTeam(user.role) ? await User.find({ role: "sales" }).select("username fullName").sort({ username: 1 }).lean() : [];
   const [rows, total, everyLead, overdueCount, dueToday, converted, fuToday, fuOverdue, fuTomorrow, fuWeek, fuNone] = await Promise.all([
-    Lead.find(filter).select("leadId business phone email address businessType source service status next notes clientCode owner createdAt date calls").sort(nextClause && fu !== "none" ? { next: 1, createdAt: -1 } : { createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
+    Lead.find(filter).select("leadId business contactName contactTitle phone email address businessType source service status next notes clientCode owner createdAt date calls").sort(nextClause && fu !== "none" ? { next: 1, createdAt: -1 } : { createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Lead.countDocuments(filter),
     Lead.countDocuments(scope),
     Lead.countDocuments({ ...scope, ...open, next: { $gt: "", $lt: today } } as Record<string, unknown>),
@@ -178,7 +178,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             { header: "Lead ID", cell: (r) => (
               <span className="block">
                 <DialogButton label={`Edit ${r.leadId}`} title={r.business} subtitle={r.leadId} headerIcon={<Pencil className="h-5 w-5" />} trigger={<span className="rounded-md bg-brand-50 px-2 py-1 font-semibold text-brand-700">{r.leadId}</span>}>
-                  <LeadForm uid={r.leadId} defaults={{ id: r.leadId, date: r.date, business: r.business, phone: r.phone, email: r.email, address: r.address, businessType: r.businessType, source: r.source, service: r.service, status: r.status, notes: r.notes }} />
+                  <LeadForm uid={r.leadId} defaults={{ id: r.leadId, date: r.date, business: r.business, contactName: r.contactName, contactTitle: r.contactTitle, phone: r.phone, email: r.email, address: r.address, businessType: r.businessType, source: r.source, service: r.service, status: r.status, notes: r.notes }} />
                 </DialogButton>
                 {r.clientCode && <span className="mt-1 block text-xs text-muted">{r.clientCode}</span>}
               </span>
@@ -190,7 +190,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             { header: "Call status", cell: (r) => { const last = r.calls?.at(-1); return last ? <Badge tone={last.outcome === "Answered" ? "success" : "warning"}>{last.outcome}</Badge> : "—"; } },
             { header: "Next follow-up", cell: (r) => (!r.next ? "—" : overdue(r) ? <Badge tone="danger">Overdue · {r.next}</Badge> : r.next === today && r.status !== "Converted" && r.status !== "Lost" ? <Badge tone="warning">Today</Badge> : <span>{r.next}</span>) },
             { header: "Follow-ups", cell: (r) => <span className="font-semibold">{r.calls?.length ?? 0}</span> },
-            ...(user.role === "superadmin" ? [{ header: "Person", cell: (r: (typeof rows)[number]) => (own ? r.owner : <AssignLead id={r.leadId} owner={r.owner} sellers={sellers.map((u) => ({ username: u.username, label: u.fullName || u.username }))} />) }] : []),
+            ...(seesSalesTeam(user.role) ? [{ header: "Person", cell: (r: (typeof rows)[number]) => (own ? r.owner : <AssignLead id={r.leadId} owner={r.owner} sellers={sellers.map((u) => ({ username: u.username, label: u.fullName || u.username }))} />) }] : []),
             { header: "Actions", cell: (r) => (
               <LeadRowActions id={r.leadId} canDelete={canDelete} canQuote={can(user.role, "quotations.manage") && r.status !== "Lost"}>
                 <DialogButton label={`Follow-ups (${r.calls?.length ?? 0})`} title="Call history" subtitle={`${r.leadId} · ${r.business}`} icon={<PhoneCall className="h-4 w-4" />} headerIcon={<PhoneCall className="h-5 w-5" />}>

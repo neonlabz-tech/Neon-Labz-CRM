@@ -30,7 +30,7 @@ export const COMPANY_TASK_POINTS = 2;
 
 /** The Marketing head earns this for each Team task update he finishes (see isTeamUpdate), up to TEAM_UPDATE_MAX in all. */
 export const TEAM_UPDATE_POINTS = 0.5;
-export const TEAM_UPDATE_MAX = 10;
+const TEAM_UPDATE_MAX = 10;
 
 /** Tasks (or conversions) a person must finish in the period to be eligible for 1st, 2nd or 3rd place. It is the same 30 for every period. */
 export const PODIUM_MIN_DONE = 30;
@@ -200,7 +200,7 @@ export async function loadStandings(fromDay: string, to: string, startDate?: str
       assigneeCode: { $in: taskPeople },
       $or: [{ createdAt: { $gte: start, $lte: end } }, { completedAt: { $gte: start, $lte: end } }, { doneAt: { $gte: start, $lte: end } }, { status: { $in: OPEN }, dueDate: { $ne: "", $lt: today, ...(first ? { $gte: first } : {}) } }],
     }).select("assigneeCode title taskType status dueDate createdAt completedAt doneAt").lean() : [],
-    salesPeople.length ? Client.find({ salesOwner: { $in: salesPeople }, createdAt: { $gte: start, $lte: end } }).select("salesOwner").lean() : [],
+    salesPeople.length ? Client.find({ salesOwner: { $in: salesPeople }, approvedAt: { $gte: start, $lte: end }, stage: { $nin: ["expected", "cancelled"] } }).select("salesOwner").lean() : [],
     Employee.find({ username: { $in: people.map((p) => p.username) } }).select("username").lean(),
     // Tasks still to do or in progress, whenever they were given (a task sent for review is not counted).
     // Counts per person; the titles are only read for the MD_ logins, whose team-update cards are left out of the count.

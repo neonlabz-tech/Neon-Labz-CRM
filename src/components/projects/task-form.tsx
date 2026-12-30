@@ -3,7 +3,7 @@ import { DialogButton } from "@/components/ui/dialog-button";
 import { RichText } from "@/components/ui/rich-text";
 import { ActionForm } from "@/components/ui/form";
 import { addDays, todayISO } from "@/lib/dates";
-import { TASK_TYPES } from "@/lib/task-type";
+import { TaskTypeSelect } from "@/components/projects/task-type-select";
 import { PRIORITY, taskStatusKeys, TASK_STATUS } from "@/lib/projects";
 import { requestExtensionAction } from "@/server/extension-actions";
 import { saveTaskAction } from "@/server/task-actions";
@@ -32,18 +32,13 @@ export function TaskForm({ projectCode, milestoneId, task, employees, manager, d
       <SelectField label="Status" name="status" defaultValue={task?.status ?? "not-started"}>
         {statuses.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </SelectField>
-      {department === "marketing" && (
-        <SelectField label="Task type" name="taskType" defaultValue={task?.taskType ?? ""}>
-          <option value="">Pick from the title</option>
-          {TASK_TYPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </SelectField>
-      )}
       {manager && (
         <SelectField label="Assigned to" name="assigneeCode" defaultValue={task?.assigneeCode ?? ""}>
           <option value="">Nobody yet</option>
           {employees.map((e) => <option key={e.username} value={e.username}>{e.label}</option>)}
         </SelectField>
       )}
+      <TaskTypeSelect department={department} value={task?.taskType} assignee={task?.assigneeCode} manager={manager} />
       <Field label="Start" name="startDate" type="date" defaultValue={task?.startDate} min={minDate || undefined} max={maxDate || undefined} />
       <Field label="Due" name="dueDate" type="date" defaultValue={task?.dueDate} min={minDate || undefined} max={superAdmin ? undefined : maxDate || undefined} readOnly={dueLocked} />
       {superAdmin && <div className="sm:col-span-2"><Field label="Finished on (only for work done earlier)" name="finishedOn" type="date" max={todayISO()} /><p className="mt-1 text-xs text-muted">Needs the status Done. Leave empty to use today.</p></div>}

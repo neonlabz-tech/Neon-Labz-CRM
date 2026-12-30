@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { can, ownerScope, type Role } from "@/lib/permissions";
+import { teamOnly } from "@/lib/own";
 import { isId } from "@/lib/project-access";
 import { infoHtml, packageHtml, planHtml, proposalHtml, quotationHtml, receiptHtml, srsHtml, type InfoInput, type PlanInput } from "@/lib/pdf/documents";
 import { marketingReportHtml, type ReportDocInput } from "@/lib/pdf/marketing-report";
@@ -45,8 +46,9 @@ const projectLabel = async (code: string) => {
 const LOADERS: Record<string, Loader> = {
   async quotation(id, user) {
     if (!can(user.role, "quotations.manage")) return null;
-    const quote = await Quotation.findOne({ _id: id, ...ownerScope(user) }).lean();
-    if (!quote) return null;
+    const head = user.role === "saleshead";
+    const quote = await Quotation.findOne({ _id: id, ...(head ? {} : ownerScope(user)) }).lean();
+    if (!quote || (head && !(await Lead.exists({ leadId: quote.leadId, ...ownerScope(user) })))) return null;
     const lead = await Lead.findOne({ leadId: quote.leadId }).select("address").lean();
     return {
       name: quote.number,
@@ -62,8 +64,8 @@ const LOADERS: Record<string, Loader> = {
     };
   },
   async receipt(id, user) {
-    if (user.role !== "superadmin" && user.role !== "sales") return null;
-    const receipt = await Invoice.findOne({ _id: id, ...(user.role === "sales" ? { salesOwner: user.username } : {}) }).lean();
+    if (user.role !== "superadmin" && user.role !== "saleshead" && user.role !== "sales") return null;
+    const receipt = await Invoice.findOne({ _id: id, ...(user.role === "sales" ? { salesOwner: user.username } : teamOnly(user.username, "salesOwner")) }).lean();
     if (!receipt) return null;
     // Only the Super Admin can open a receipt that is still waiting for approval (to review it).
     if (receipt.approval !== "approved" && user.role !== "superadmin") return null;

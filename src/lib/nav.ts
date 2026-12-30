@@ -1,13 +1,15 @@
 import { can, type Action, type Role } from "./permissions";
 
-export type IconName = "search" | "dashboard" | "users" | "audit" | "account" | "leads" | "quotes" | "payments" | "approvals" | "clients" | "packages" | "projects" | "work" | "info" | "plans" | "hrms" | "finance" | "issues" | "productivity" | "activity" | "reports" | "mreports" | "notifications" | "milestones" | "freelance" | "teamlead" | "hrteam";
+export type IconName = "search" | "dashboard" | "users" | "audit" | "account" | "leads" | "quotes" | "payments" | "approvals" | "clients" | "packages" | "projects" | "work" | "info" | "plans" | "hrms" | "finance" | "issues" | "productivity" | "activity" | "reports" | "mreports" | "notifications" | "milestones" | "freelance" | "teamlead" | "hrteam" | "notes";
 /** `scoped` tabs carry the area's team (PM or MD) so the page shows only that team's work. */
-type Tab = { href: string; label: string; action?: Action; scoped?: boolean };
+type Tab = { href: string; label: string; action?: Action; scoped?: boolean; hideFor?: Role[] };
 /** One sidebar entry. Its tabs are shown at the top of every page inside it. */
 type Area = {
   title: string; icon: IconName; action?: Action; own?: boolean; tabs: Tab[];
-  /** The Super Admin's menu is grouped differently (Teams / Clients) so the many areas are easy to tell apart. */
+  /** The Super Admin's menu is grouped differently (Teams / Projects & Clients) so the many areas are easy to tell apart. */
   superGroup?: string; superRank?: number;
+  /** For the Super Admin this area is opened from the Dashboard (the team buttons on top) and has no sidebar entry. */
+  inDashboard?: boolean;
   /** Name shown in the sidebar when it differs from the title for some roles. */
   label?: (role: Role) => string;
   /** Only these roles see the area / these roles do not. */
@@ -17,7 +19,7 @@ type Area = {
 };
 type AreaGroup = { title: string; areas: Area[] };
 
-export type NavItem = { href: string; label: string; icon: IconName; own: boolean; scope: "PM" | "MD" | "OTHER" | "LEAD" | "HR" | ""; match: string[]; tabs: { href: string; label: string; scoped: boolean }[] };
+export type NavItem = { href: string; label: string; icon: IconName; own: boolean; scope: "PM" | "MD" | "OTHER" | "LEAD" | "HR" | ""; match: string[]; tabs: { href: string; label: string; scoped: boolean }[]; /** Opened from the Dashboard instead of the sidebar. */ inDashboard: boolean };
 export type NavGroup = { title: string; items: NavItem[] };
 
 const GROUPS: AreaGroup[] = [
@@ -27,13 +29,16 @@ const GROUPS: AreaGroup[] = [
     areas: [
       // Productivity (with Start / End my day) is the first entry of Work.
       { title: "Productivity", icon: "productivity", tabs: [{ href: "/productivity", label: "Productivity", action: "tasks.work" }] },
+      // Everyone's own reminders; private, so there is no permission for it.
+      { title: "My notes", icon: "notes", hideFor: ["superadmin"], tabs: [{ href: "/notes", label: "My notes" }] },
       {
-        title: "Sales", icon: "leads", superGroup: "Overview", label: (role) => (role === "superadmin" ? "Sales team (SD)" : "Sales"),
+        title: "Sales", icon: "leads", superGroup: "Overview", inDashboard: true, label: (role) => (role === "superadmin" ? "Sales team (SD)" : role === "saleshead" ? "Sales team" : "Sales"),
         tabs: [
-          { href: "/sales-overview", label: "Overview", action: "sales.targets" },
+          { href: "/sales-overview", label: "Overview", action: "sales.targets", hideFor: ["saleshead"] },
           { href: "/leads", label: "Leads", action: "leads.manage" },
           { href: "/quotations", label: "Quotations", action: "quotations.manage" },
           { href: "/payments", label: "Payments", action: "payments.submit" },
+          { href: "/sales-payments", label: "Payments", action: "payments.team" },
           { href: "/approvals", label: "Approvals", action: "payments.approve" },
           { href: "/sales-reports", label: "Reports", action: "sales.targets" },
           { href: "/sales-team", label: "Team", action: "sales.targets" },
@@ -62,7 +67,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Software team (PM)", icon: "projects", roles: ["superadmin"], scope: "PM", superGroup: "Overview",
+        title: "Software team (PM)", icon: "projects", roles: ["superadmin"], scope: "PM", superGroup: "Overview", inDashboard: true,
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -74,7 +79,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Marketing team (MD)", icon: "info", roles: ["superadmin"], scope: "MD", superGroup: "Overview",
+        title: "Marketing team (MD)", icon: "info", roles: ["superadmin"], scope: "MD", superGroup: "Overview", inDashboard: true,
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -89,7 +94,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Other team (FL)", icon: "freelance", roles: ["superadmin"], scope: "OTHER", superGroup: "Overview",
+        title: "Other team (FL)", icon: "freelance", roles: ["superadmin"], scope: "OTHER", superGroup: "Overview", inDashboard: true,
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -98,7 +103,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Team lead (TL)", icon: "teamlead", roles: ["superadmin"], scope: "LEAD", superGroup: "Overview",
+        title: "Team lead (TL)", icon: "teamlead", roles: ["superadmin"], scope: "LEAD", superGroup: "Overview", inDashboard: true,
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -107,7 +112,7 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "HR team (HR)", icon: "hrteam", roles: ["superadmin"], scope: "HR", superGroup: "Overview",
+        title: "HR team (HR)", icon: "hrteam", roles: ["superadmin"], scope: "HR", superGroup: "Overview", inDashboard: true,
         tabs: [
           { href: "/projects", label: "Projects", action: "projects.view", scoped: true },
           { href: "/sprints", label: "Sprints", action: "sprints.view", scoped: true },
@@ -116,7 +121,8 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Own projects", icon: "clients", own: true, superGroup: "Clients", superRank: 2, label: (role) => (role === "superadmin" ? "My own projects" : "Own projects"),
+        // Not in the Super Admin's menu any more; a custom role that was given "Own projects" keeps it. The pages still open with ?own=1.
+        title: "Own projects", icon: "clients", own: true, hideFor: ["superadmin"],
         tabs: [
           { href: "/projects", label: "Projects", action: "own.view" },
           { href: "/leads", label: "Leads", action: "own.view" },
@@ -146,7 +152,8 @@ const GROUPS: AreaGroup[] = [
         ],
       },
       {
-        title: "Special Clients", icon: "users", action: "special.manage", superGroup: "Clients", superRank: 1,
+        // The Super Admin has these inside Clients; a custom role that was given only special clients keeps this entry.
+        title: "Special Clients", icon: "users", action: "special.manage", hideFor: ["superadmin"],
         tabs: [
           { href: "/special-clients", label: "Clients" },
           { href: "/special-clients/quotations", label: "Quotations" },
@@ -160,7 +167,21 @@ const GROUPS: AreaGroup[] = [
   {
     title: "Company",
     areas: [
-      { title: "Clients", icon: "clients", superGroup: "Clients", superRank: 0, label: (role) => (role === "superadmin" ? "All clients" : "Clients"), tabs: [{ href: "/clients", label: "Clients", action: "clients.view" }] },
+      { title: "Clients", icon: "clients", hideFor: ["superadmin"], tabs: [{ href: "/clients", label: "Clients", action: "clients.view" }] },
+      // Every project of every team in one list; the team areas above show one team at a time.
+      { title: "All projects", icon: "projects", roles: ["superadmin"], superGroup: "Projects & Clients", tabs: [{ href: "/all-projects", label: "All projects", action: "projects.view" }] },
+      {
+        // One place for every client of the Super Admin: the paying ones and the special (free) ones with their documents.
+        title: "All clients", icon: "clients", roles: ["superadmin"], superGroup: "Projects & Clients",
+        tabs: [
+          { href: "/clients", label: "All clients", action: "clients.view" },
+          { href: "/special-clients", label: "Special clients (free)", action: "special.manage" },
+          { href: "/special-clients/quotations", label: "Special quotations", action: "special.manage" },
+          { href: "/special-clients/proposals", label: "Special proposals", action: "special.manage" },
+          { href: "/special-clients/srs", label: "Special SRS", action: "special.manage" },
+          { href: "/special-clients/info", label: "Special client info", action: "special.manage" },
+        ],
+      },
       { title: "Packages", icon: "packages", superGroup: "Work", tabs: [{ href: "/packages", label: "Packages", action: "packages.view" }] },
       { title: "Finance", icon: "finance", superGroup: "Work", label: (role) => (role === "superadmin" ? "Finance" : "Payroll & expenses"), tabs: [{ href: "/finance", label: "Finance", action: "payroll.manage" }] },
       { title: "Company milestones", icon: "milestones", tabs: [{ href: "/company-tasks", label: "Company milestones", action: "company.view" }] },
@@ -182,7 +203,7 @@ const GROUPS: AreaGroup[] = [
       { title: "Activity log", icon: "audit", superGroup: "HRMS", tabs: [{ href: "/audit", label: "Activity log", action: "audit.view" }] },
     ],
   },
-  { title: "Account", areas: [{ title: "Notifications", icon: "notifications", tabs: [{ href: "/notifications", label: "Notifications" }] }, { title: "History", icon: "activity", tabs: [{ href: "/activity", label: "History", action: "tasks.work" }] }, { title: "My account", icon: "account", tabs: [{ href: "/account", label: "My account" }] }] },
+  { title: "Account", areas: [{ title: "My notes", icon: "notes", roles: ["superadmin"], superGroup: "Overview", tabs: [{ href: "/notes", label: "My notes" }] }, { title: "Notifications", icon: "notifications", tabs: [{ href: "/notifications", label: "Notifications" }] }, { title: "History", icon: "activity", tabs: [{ href: "/activity", label: "History", action: "tasks.work" }] }, { title: "My account", icon: "account", tabs: [{ href: "/account", label: "My account" }] }] },
 ];
 
 type Ranked = NavItem & { _g: string; _r: number };
@@ -195,12 +216,12 @@ export function navFor(role: Role, hr = false, lead = false, extra: readonly Act
       if (area.title === "Dashboard" && !hr && (role === "employee" || role === "pm" || role === "marketing")) return [];
       if ((area.roles && !area.roles.includes(role)) || area.hideFor?.includes(role)) return [];
       const scope = area.scope ?? "";
-      const tabs = area.tabs.filter((tab) => !tab.action || can(role, tab.action, hr, lead, extra)).map(({ href, label, scoped }) => ({ href, label, scoped: Boolean(scoped) }));
+      const tabs = area.tabs.filter((tab) => !tab.hideFor?.includes(role)).filter((tab) => !tab.action || can(role, tab.action, hr, lead, extra)).map(({ href, label, scoped }) => ({ href, label, scoped: Boolean(scoped) }));
       const first = tabs[0];
       if (!first || (area.action && !can(role, area.action, hr, lead, extra))) return [];
       const own = Boolean(area.own);
       const query = own ? "?own=1" : scope && first.scoped ? `?pm=${scope}` : "";
-      return [{ href: `${first.href}${query}`, label: area.label?.(role) ?? area.title, icon: area.icon, own, scope, match: tabs.map((t) => t.href), tabs: tabs.length > 1 ? tabs : [], _g: (role === "superadmin" && area.superGroup) || group.title, _r: role === "superadmin" ? area.superRank ?? 0 : 0 }];
+      return [{ href: `${first.href}${query}`, label: area.label?.(role) ?? area.title, icon: area.icon, own, scope, match: tabs.map((t) => t.href), tabs: tabs.length > 1 ? tabs : [], inDashboard: role === "superadmin" && Boolean(area.inDashboard), _g: (role === "superadmin" && area.superGroup) || group.title, _r: role === "superadmin" ? area.superRank ?? 0 : 0 }];
     }),
   }));
   // Everyone else keeps the plain groups. The Super Admin gets Teams (SD / PM / MD) and Clients (all, special, own) in one place each.

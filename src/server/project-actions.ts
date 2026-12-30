@@ -31,10 +31,11 @@ export async function createProjectAction(_: ActionState, formData: FormData): P
   if (!allowed.includes(input.type)) return fail("You cannot create that type of project.");
 
   await connectDb();
-  const client = await Client.findOne({ code: input.clientCode }).select("name service workType ownOnly guest").lean();
-  if (!client || (client.ownOnly && user.role !== "superadmin")) return fail("Choose a client.");
-  // Dates in the past are allowed only for a guest client (an old project brought in).
-  if (!client.guest) {
+  const client = await Client.findOne({ code: input.clientCode }).select("name service workType ownOnly guest early stage held").lean();
+  if (!client || ((client.ownOnly || client.held) && user.role !== "superadmin")) return fail("Choose a client.");
+  if (client.stage === "cancelled") return fail("This client was cancelled, so a project cannot start.");
+  // Dates in the past are allowed only for a guest client (an old project brought in) or one added before paying (the work may have begun).
+  if (!client.guest && !client.early) {
     if (input.startDate && !dateIsAllowed(input.startDate)) return fail("Start date cannot be before today.");
     if (input.dueDate && !dateIsAllowed(input.dueDate)) return fail("Due date cannot be before today.");
   }
@@ -44,6 +45,8 @@ export async function createProjectAction(_: ActionState, formData: FormData): P
 
   const code = projectCode(await nextSeq("project"));
   await Project.create({ ...input, code, owner: user.username, clientName: client.name, service: client.service });
+  // Starting the project is choosing who works on it, so the team sees the client from now on.
+  if (client.held) await Client.updateOne({ code: input.clientCode }, { held: false });
   const text = `${user.username} started ${client.name} as a ${input.type === "both" ? "software and marketing" : input.type} project. Open Projects to plan your side.`;
   if (user.role === "pm" && input.type === "both") await notifyRole("marketing", text, `/projects/${code}`);
   if (user.role === "superadmin") await notifyWork(input.type, text, `/projects/${code}`);
@@ -60,7 +63,7 @@ export async function updateProjectAction(_: ActionState, formData: FormData): P
   const project = await findProject(user, code);
   if (!project) return fail("Project not found.");
   if (!canEditProjectShell(user.role, project.type)) return fail("You cannot change this project's details.");
-  const guest = Boolean(await Client.exists({ code: project.clientCode, guest: true }));
+  const guest = Boolean(await Client.exists({ code: project.clientCode, $or: [{ guest: true }, { early: true }] }));
   if (!guest && data.startDate && !dateIsAllowed(data.startDate, project.startDate ?? "")) return fail("Start date cannot be before today.");
   if (!guest && data.dueDate && !dateIsAllowed(data.dueDate, project.dueDate ?? "")) return fail("Due date cannot be before today.");
   Object.assign(project, data);
@@ -173,7 +176,7 @@ export async function saveMilestoneAction(_: ActionState, formData: FormData): P
   if (existing?.dueDate && (data.dueDate !== existing.dueDate || (data.startDate ?? "") !== (existing.startDate ?? "")) && user.role !== "superadmin" && todayISO() > addDays(existing.dueDate, -2)) {
     return fail("The milestone dates can only be changed up to 2 days before the due date. Ask the Super Admin to change them.");
   }
-  const guestClient = Boolean(await Client.exists({ code: project.clientCode, guest: true }));
+  const guestClient = Boolean(await Client.exists({ code: project.clientCode, $or: [{ guest: true }, { early: true }] }));
   for (const department of departments) {
     if (!teamOf(department).length) {
       return fail(departments.length > 1 ? `Choose at least one ${department === "marketing" ? "marketing" : "software"} employee, because this goes to both teams.` : "Assign at least one employee to this milestone.");

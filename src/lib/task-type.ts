@@ -62,7 +62,10 @@ const RULES: [TaskType, RegExp][] = [
 export function typeOfTask(task: { title: string; taskType?: string | null }): TaskType {
   const picked = TASK_TYPES.find(([id]) => id === task.taskType)?.[0];
   // "Others" is the catch-all, so a title that clearly says what it is still gets its own type.
-  return picked && picked !== "other" ? picked : taskTypeOf(task.title);
+  if (picked && picked !== "other") return picked;
+  const said = taskTypeOf(task.title);
+  // A type the Super Admin added was picked for it, so it is the person's own work and not a card moved along for others.
+  return said === "team" && task.taskType?.startsWith("mkt:") ? "other" : said;
 }
 
 function taskTypeOf(title: string): TaskType {

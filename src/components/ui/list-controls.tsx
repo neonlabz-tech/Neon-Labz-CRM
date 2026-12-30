@@ -39,6 +39,8 @@ function pageList(page: number, pages: number): (number | "gap")[] {
 
 export function Pagination({ page, total, query }: { page: number; total: number; query: Record<string, string> }) {
   const all = page === 0;
+  // Everything fits on one page, so there is nothing to choose here.
+  if (page <= 1 && total <= PAGE_SIZE) return null;
   const pages = all ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
   const href = (target: number) => {
     const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value));

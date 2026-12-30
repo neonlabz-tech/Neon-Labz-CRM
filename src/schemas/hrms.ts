@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MIN_PASSWORD } from "./auth";
 import { ISO_DATE } from "@/lib/dates";
 import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, EMPLOYMENT_STATUSES, HR_ROLES, LEAVE_TYPES, WORK_TYPES } from "@/lib/hrms";
-import { EMAIL_ERROR, formatPhone, PHONE_ERROR, validEmail, validSriLankanPhone } from "@/lib/phone";
+import { EMAIL_ERROR, formatPhone, PHONE_ERROR, validEmail, validPhone } from "@/lib/phone";
 
 const day = z.string().regex(ISO_DATE, "Choose a date.");
 const optionalId = z.string().optional();
@@ -18,14 +18,14 @@ export const employeeSchema = z
     id: optionalId,
     name: z.string().trim().min(2, "Enter the full name.").max(200),
     email: z.string().trim().toLowerCase().refine(validEmail, EMAIL_ERROR),
-    phone: z.string().trim().refine(validSriLankanPhone, PHONE_ERROR).transform(formatPhone),
+    phone: z.string().trim().refine(validPhone, PHONE_ERROR).transform(formatPhone),
     join: day,
     role: z.enum(HR_ROLES, "Choose a role."),
     customRole: z.string().trim().max(200).default(""),
     status: z.enum(EMPLOYMENT_STATUSES, "Choose an employment status."),
     workType: z.enum(WORK_TYPES, "Choose the work type.").default("Full-time"),
     department: z.string().min(1, "Choose a department. Add the department before adding people."),
-    memberType: z.enum(["admin", "team"], "Choose Admin or Team member."),
+    memberType: z.enum(["admin", "team", "saleshead"], "Choose the access."),
     password: z.string().trim().default(""),
     confirm: z.string().trim().default(""),
   })

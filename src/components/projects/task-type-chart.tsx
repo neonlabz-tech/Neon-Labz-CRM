@@ -19,7 +19,7 @@ function scaleFor(max: number) {
 }
 
 /** Bar chart with the bars lying down: one row and one blue bar per kind of work, with a scale underneath. Picking a row lists some of its tasks. */
-export function TaskTypeChart({ title, data, asOf }: { title: string; data: TypeBar[]; asOf?: string }) {
+export function TaskTypeChart({ title, data, asOf, empty = "No tasks assigned to you yet." }: { title: string; data: TypeBar[]; asOf?: string; empty?: string }) {
   const [picked, setPicked] = useState(() => (data.find((d) => d.value > 0) ?? data[0])?.id ?? "");
   const chosen = data.find((d) => d.id === picked) ?? data[0];
   const { top, ticks } = scaleFor(Math.max(0, ...data.map((d) => d.value)));
@@ -51,7 +51,7 @@ export function TaskTypeChart({ title, data, asOf }: { title: string; data: Type
       <div className="mt-1 hidden justify-between text-[11px] font-bold text-muted sm:ml-[13.75rem] sm:mr-12 sm:flex" aria-hidden>
         {ticks.map((v) => <span key={v}>{v}</span>)}
       </div>
-      {total === 0 && <p className="mt-4 text-center text-sm text-muted">No tasks assigned to you yet.</p>}
+      {total === 0 && <p className="mt-4 text-center text-sm text-muted">{empty}</p>}
       {chosen && chosen.value > 0 && (
         <div className="mt-5">
           <p className="mb-2 text-sm"><strong>{chosen.label}</strong> <span>· {chosen.value}</span></p>

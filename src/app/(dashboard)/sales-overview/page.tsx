@@ -14,7 +14,7 @@ import { companyGoals, periodTarget } from "@/lib/sales-targets";
 import type { SearchParams } from "@/lib/pagination";
 import { formatDay } from "@/lib/utils";
 import { Invoice } from "@/models/invoice";
-import { salesLeads } from "@/lib/own";
+import { salesLeads, teamOnly } from "@/lib/own";
 import { Lead } from "@/models/lead";
 import { Payment } from "@/models/payment";
 
@@ -32,8 +32,8 @@ export default async function SalesOverviewPage({ searchParams }: { searchParams
   const [leads, converted, collected, pending, due, company] = await Promise.all([
     Lead.countDocuments({ ...dates, ...team }),
     Lead.countDocuments({ status: "Converted", ...dates, ...team }),
-    Payment.aggregate<{ n: number }>(sum("amount", { status: "confirmed", ...dates })),
-    Invoice.countDocuments({ approval: "pending" }),
+    Payment.aggregate<{ n: number }>(sum("amount", { status: "confirmed", ...dates, ...teamOnly(user.username) })),
+    Invoice.countDocuments({ approval: "pending", ...teamOnly(user.username, "salesOwner") }),
     Lead.find({ status: { $nin: ["Converted", "Lost"] as ("Converted" | "Lost")[] }, next: { $gt: "", $lte: today }, ...team }).select("leadId business phone owner next status").sort({ next: 1 }).limit(30).lean(),
     companyGoals(),
   ]);
@@ -42,7 +42,7 @@ export default async function SalesOverviewPage({ searchParams }: { searchParams
     <>
       <PeriodFilter year={year} month={month} basePath="/sales-overview" />
       <Hero kicker="Sales" title="Sales performance" note={periodNote(year, month, MONTHS)} badge={pending ? `${pending} awaiting approval` : "All payments reviewed"} alert={pending > 0} />
-      <Kpis items={[{ label: "Leads", value: leads }, { label: "Converted", value: converted }, { label: "Confirmed collections", value: formatMoney(collected[0]?.n ?? 0) }, { label: "Pending approvals", value: pending, hint: "Open Approvals" }, { label: "Follow-ups due", value: due.length, hint: "Today and overdue" }]} />
+      <Kpis items={[{ label: "Leads", value: leads }, { label: "Converted", value: converted }, { label: "Confirmed collections", value: formatMoney(collected[0]?.n ?? 0) }, { label: "Pending approvals", value: pending, hint: user.role === "saleshead" ? "The Super Admin approves" : "Open Approvals" }, { label: "Follow-ups due", value: due.length, hint: "Today and overdue" }]} />
       <CompanyTarget collected={collected[0]?.n ?? 0} target={periodTarget(company.monthlyTarget, year, month)} note={periodNote(year, month, MONTHS)} />
       <TeamRanking year={year} month={month} prefix={prefix} />
       <Panel title="Due and overdue follow-ups" empty={due.length ? undefined : "No follow-up is due."}>

@@ -5,7 +5,7 @@ import { MultiSuggestField, SuggestField } from "@/components/ui/suggest";
 import { MANUAL_SALE_STATUSES, UNASSIGNED } from "@/models/manual-sale";
 import { saveManualSaleAction } from "@/server/manual-sale-actions";
 
-const LABEL = { pending: "Pending", confirmed: "Confirmed", rejected: "Rejected" } as const;
+const LABEL = { pending: "Pending", expected: "Not paid yet (project can start)", confirmed: "Confirmed", rejected: "Rejected" } as const;
 
 export function ManualSaleForm({ values, people, clients, services, categories, paymentsLocked = false }: {
   clients: string[]; services: string[];

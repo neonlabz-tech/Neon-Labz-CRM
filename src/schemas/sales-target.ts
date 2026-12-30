@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ISO_DATE } from "@/lib/dates";
 
 const count = (message: string) => z.coerce.number({ error: message }).int(message).min(0, message).max(100000, message);
 
@@ -9,6 +10,15 @@ export const staffTargetSchema = z.object({
   rate: z.coerce.number({ error: "Commission rate must be between 0 and 100." }).min(0, "Commission rate must be between 0 and 100.").max(100, "Commission rate must be between 0 and 100."),
   dailyLeads: count("Daily lead and call targets must be whole numbers, zero or more."),
   dailyCalls: count("Daily lead and call targets must be whole numbers, zero or more."),
+});
+
+export const targetDatesSchema = z
+  .object({ start: z.string().regex(ISO_DATE, "Choose the start date."), deadline: z.string().regex(ISO_DATE, "Choose the deadline.").or(z.literal("")) })
+  .refine((v) => !v.deadline || v.deadline > v.start, { path: ["deadline"], message: "The deadline must be after the start date." });
+
+export const headRateSchema = z.object({
+  username: z.string().trim().toUpperCase().min(1),
+  rate: z.coerce.number({ error: "Percentage must be between 0 and 100." }).min(0, "Percentage must be between 0 and 100.").max(100, "Percentage must be between 0 and 100."),
 });
 
 export const salesSettingsSchema = z.object({

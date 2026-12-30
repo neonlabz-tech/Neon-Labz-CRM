@@ -9,6 +9,7 @@ import { RoleSelect } from "@/components/users/role-select";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { param, type SearchParams } from "@/lib/pagination";
+import { memberLabel } from "@/lib/hrms";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/utils";
 import { AccessRole } from "@/models/access-role";
@@ -120,7 +121,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <Table>
                 {people.map((e) => {
                   const account = byName.get(e.username);
-                  return account ? <Row key={e.username} name={e.name} access={e.memberType === "admin" ? "Admin" : "Team member"} account={account} me={admin.username} roles={roleChoices} /> : null;
+                  return account ? <Row key={e.username} name={e.name} access={memberLabel(e.memberType, e.username)} account={account} me={admin.username} roles={roleChoices} /> : null;
                 })}
               </Table>
             )}

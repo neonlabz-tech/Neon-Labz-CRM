@@ -62,7 +62,7 @@ export const taskSchema = z
     estimatedHours: z.coerce.number("Enter the hours (0 if it takes only minutes).").min(0, "Hours cannot be negative.").max(200, "That is too many hours."),
     estimatedMinutes: z.coerce.number("Enter the minutes.").int("Minutes must be a whole number.").min(0, "Minutes are 0 to 59.").max(59, "Minutes are 0 to 59.").default(0),
     status: z.enum(["not-started", "in-progress", "completed", "waiting", "done"]).default("not-started"),
-    taskType: z.string().trim().refine((v) => v === "" || TASK_TYPES.some(([id]) => id === v), "Choose a task type from the list.").optional(),
+    taskType: z.string().trim().refine((v) => v === "" || /^(work|mkt):.{1,40}$/.test(v) || TASK_TYPES.some(([id]) => id === v), "Choose a task type from the list.").optional(),
   })
   .refine(ordered, { path: ["dueDate"], message: "Due date cannot be before the start date." })
   .refine((v) => v.estimatedHours * 60 + v.estimatedMinutes >= 5, { path: ["estimatedHours"], message: "Enter the estimated time (at least 5 minutes)." })

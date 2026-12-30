@@ -77,10 +77,12 @@ export async function saveEmployeeAction(_: ActionState, formData: FormData): Pr
     const department = isId(data.department) ? await Department.findById(data.department).select("role").lean() : null;
     if (!department) return dup("department", "Choose a department. Add the department before adding people.");
     if (department.role === "other" && data.memberType === "admin") return dup("memberType", "This department has no admin. Choose Team member.");
-    if (admin.hr && data.memberType === "admin") return dup("memberType", "Only the Super Admin can add an admin. Choose Team member.");
-    const username = await createLogin(department.role !== "other" && data.memberType === "admin" ? department.role : "employee", data.name, password, { email: data.email, phone: data.phone });
+    if (admin.hr && data.memberType !== "team") return dup("memberType", "Only the Super Admin can add an admin. Choose Team member.");
+    const head = data.memberType === "saleshead";
+    if (head && department.role !== "sales") return dup("memberType", "A Sales Head goes in the Sales department. Choose that department, or another access.");
+    const username = await createLogin(head ? "saleshead" : department.role !== "other" && data.memberType === "admin" ? department.role : "employee", data.name, password, { email: data.email, phone: data.phone });
     if (data.status !== "Active") await User.updateOne({ username }, { active: false });
-    await Employee.create({ ...data, title, username });
+    await Employee.create({ ...data, memberType: data.memberType === "team" ? "team" : "admin", title, username });
     await writeAudit(admin.username, "hrms.employee.created", { username });
   }
   revalidatePath("/hrms", "layout");

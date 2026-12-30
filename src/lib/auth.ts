@@ -18,7 +18,7 @@ import { User } from "@/models/user";
 import type { SessionUser } from "@/types";
 
 // A new cookie name: sessions made before the daily sign-out was added (they lasted 7 days) are simply not used any more.
-export const SESSION_COOKIE = "neon_sid";
+const SESSION_COOKIE = "neon_sid";
 /*
  * Staff (everyone except the Super Admin): sign-in is open on working days from OPENS to 5:30 PM, the session ends at 5:30 PM, and on
  * Saturday and Sunday they cannot sign in at all. The Super Admin has no limit: signs in at any time and stays signed in until they
@@ -45,7 +45,7 @@ export function closedNow(role: Role, now = new Date(), limit = true): "" | "bef
 }
 
 /** When a session that starts at `from` (milliseconds) ends. */
-export function sessionEnd(from = Date.now(), role?: Role, limit = true): number {
+function sessionEnd(from = Date.now(), role?: Role, limit = true): number {
   // The Super Admin is not signed out each day: the session lasts SUPERADMIN_DAYS unless they sign out themselves.
   if (role === "superadmin") return from + SUPERADMIN_DAYS * 86_400_000;
   const day = todayISO(new Date(from));

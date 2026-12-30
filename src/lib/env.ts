@@ -13,7 +13,7 @@ export const env = {
   jwtSecret: () => required("JWT_SECRET"),
   appUrl: () => read("APP_URL") || "http://localhost:3000",
   superadminEmail: () => read("SUPERADMIN_EMAIL").toLowerCase(),
-  seedPassword: () => read("SEED_SUPERADMIN_PASSWORD") || "NeonLabz@2026",
+  seedPassword: () => required("SEED_SUPERADMIN_PASSWORD"),
   smtp: () => ({
     host: read("SMTP_HOST"),
     port: Number(read("SMTP_PORT")) || 587,

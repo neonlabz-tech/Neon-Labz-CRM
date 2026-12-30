@@ -34,10 +34,14 @@ const expense = new mongoose.Schema(
 const category = new mongoose.Schema({ name: { type: String, required: true, trim: true } }, { timestamps: true });
 category.index({ name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
 
+if (mongoose.models.Revenue && !mongoose.models.Revenue.schema.path("category")) mongoose.deleteModel("Revenue");
+
 const revenue = new mongoose.Schema(
   {
     /** The sales login the money is credited to; blank for other revenue. */
     salesPerson: { type: String, default: "" },
+    /** Older records have none and show as "Other income". */
+    category: { type: String, default: "" },
     date: { type: String, required: true, index: true },
     description: { type: String, required: true, trim: true },
     amount: { type: Number, required: true, min: 0.01 },
@@ -52,4 +56,5 @@ export type RevenueDoc = InferSchemaType<typeof revenue>;
 export const Payroll: Model<PayrollDoc> = (mongoose.models.Payroll as Model<PayrollDoc>) || mongoose.model<PayrollDoc>("Payroll", payroll);
 export const Expense: Model<ExpenseDoc> = (mongoose.models.Expense as Model<ExpenseDoc>) || mongoose.model<ExpenseDoc>("Expense", expense);
 export const ExpenseCategory: Model<CategoryDoc> = (mongoose.models.ExpenseCategory as Model<CategoryDoc>) || mongoose.model<CategoryDoc>("ExpenseCategory", category);
+export const IncomeCategory: Model<CategoryDoc> = (mongoose.models.IncomeCategory as Model<CategoryDoc>) || mongoose.model<CategoryDoc>("IncomeCategory", category.clone());
 export const Revenue: Model<RevenueDoc> = (mongoose.models.Revenue as Model<RevenueDoc>) || mongoose.model<RevenueDoc>("Revenue", revenue);

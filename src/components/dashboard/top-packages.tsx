@@ -10,8 +10,8 @@ type Rank = { name: string; quoted: number; sold: number };
  * The packages this salesperson quotes most, ranked. "Quoted" counts every quotation that has the package in it;
  * "Sold" counts those quotations that have at least one approved payment.
  */
-export async function TopPackages({ owner, prefix }: { owner?: string; prefix: string }) {
-  const mine = owner ? { owner } : {};
+export async function TopPackages({ owner, prefix, match = {} }: { owner?: string; prefix: string; match?: Record<string, unknown> }) {
+  const mine = owner ? { owner } : match;
   const [quotes, paid] = await Promise.all([
     Quotation.find({ ...mine, ...dateIn(prefix, "date") }).select("items.packageName").lean(),
     Payment.distinct("quoteId", { ...mine, status: "confirmed" }),

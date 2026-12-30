@@ -2,7 +2,7 @@ import { Field, SelectField, TextareaField } from "@/components/ui/field";
 import { ActionForm } from "@/components/ui/form";
 import { AutoCommission } from "@/components/finance/auto-commission";
 import { PAY_STATUSES } from "@/lib/finance";
-import { addCategoryAction, saveExpenseAction, savePayrollAction, saveRevenueAction } from "@/server/finance-actions";
+import { addCategoryAction, addIncomeCategoryAction, saveExpenseAction, savePayrollAction, saveRevenueAction } from "@/server/finance-actions";
 
 const Hidden = ({ id }: { id?: string }) => (id ? <input type="hidden" name="id" value={id} /> : null);
 const grid = "grid gap-4 sm:grid-cols-2";
@@ -46,20 +46,21 @@ export function ExpenseForm({ values, categories }: { values: { id?: string; dat
   );
 }
 
-export function CategoryForm() {
+export function CategoryForm({ income = false }: { /** A category for other income instead of expenses. */ income?: boolean }) {
   return (
-    <ActionForm action={addCategoryAction} submit="Add category" toastOnSuccess={false} className="grid gap-4 sm:max-w-md">
-      <Field label="Category name" required name="name" placeholder="e.g. Travel" maxLength={80} />
+    <ActionForm action={income ? addIncomeCategoryAction : addCategoryAction} submit="Add category" toastOnSuccess={false} className="grid gap-4 sm:max-w-md">
+      <Field label="Category name" required name="name" placeholder={income ? "e.g. Training fees" : "e.g. Travel"} maxLength={80} />
     </ActionForm>
   );
 }
 
-export function RevenueForm({ values, people }: { values: { id?: string; salesPerson: string; date: string; description: string; amount: string }; people: { username: string; name: string }[] }) {
+export function RevenueForm({ values, people, categories }: { categories: string[]; values: { id?: string; category: string; salesPerson: string; date: string; description: string; amount: string }; people: { username: string; name: string }[] }) {
   return (
-    <ActionForm action={saveRevenueAction} submit="Save other revenue" toastOnSuccess={false} className={grid}>
+    <ActionForm action={saveRevenueAction} submit="Save other income" toastOnSuccess={false} className={grid}>
       <Hidden id={values.id} />
+      <SelectField label="Category" required name="category" defaultValue={values.category}>{categories.map((c) => <option key={c}>{c}</option>)}</SelectField>
       <SelectField label="Sales person" name="salesPerson" defaultValue={values.salesPerson}>
-        <option value="">Other revenue</option>
+        <option value="">No sales person</option>
         {people.map((p) => <option key={p.username} value={p.username}>{p.username} · {p.name}</option>)}
       </SelectField>
       <Field label="Collection date" required name="date" type="date" defaultValue={values.date} />

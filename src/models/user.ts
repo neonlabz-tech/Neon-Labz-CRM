@@ -27,8 +27,8 @@ const schema = new mongoose.Schema(
 schema.index({ createdAt: -1 });
 schema.index({ role: 1, email: 1 });
 
-// A model that was loaded before the teamLead field existed is replaced while developing.
-if (process.env.NODE_ENV !== "production" && mongoose.models.User && !mongoose.models.User.schema.path("accessRole")) mongoose.deleteModel("User");
+// A model that was loaded before a field or a role existed is replaced while developing.
+if (process.env.NODE_ENV !== "production" && mongoose.models.User && (!mongoose.models.User.schema.path("accessRole") || !(mongoose.models.User.schema.path("role") as unknown as { enumValues: string[] }).enumValues.includes("saleshead"))) mongoose.deleteModel("User");
 
 export type UserDoc = InferSchemaType<typeof schema>;
 export const User: Model<UserDoc> = (mongoose.models.User as Model<UserDoc>) || mongoose.model<UserDoc>("User", schema);

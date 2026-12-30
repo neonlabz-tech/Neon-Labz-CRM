@@ -16,9 +16,11 @@ import { specialClientSchema, specialProposalSchema, specialQuoteSchema, special
 import { SOCIALS } from "@/lib/marketing";
 import { seal } from "@/lib/secrets";
 import { Client } from "@/models/client";
-import { UNASSIGNED } from "@/models/manual-sale";
+import { Lead } from "@/models/lead";
+import { ManualSale, UNASSIGNED } from "@/models/manual-sale";
+import { Payment } from "@/models/payment";
 import { Project } from "@/models/project";
-import { SpecialClient, SpecialDoc, type SpecialKind } from "@/models/special";
+import { SPECIAL_TYPES, SpecialClient, SpecialDoc, type SpecialKind } from "@/models/special";
 import type { ActionState } from "@/types";
 
 const PREFIX: Record<SpecialKind, string> = { quotation: "SC-Q", proposal: "SC-P", srs: "SC-SRS" };
@@ -67,12 +69,57 @@ export async function deleteSpecialClientAction(id: string): Promise<ActionState
   const user = await requireAction("special.manage");
   if (!isValidObjectId(id)) return fail("That client was not found.");
   await connectDb();
-  const client = await SpecialClient.findByIdAndDelete(id).select("name code").lean();
+  const client = await SpecialClient.findByIdAndDelete(id).select("name code clientCode").lean();
   if (!client) return fail("That client was not found.");
+  // The Clients record made for the PM / MD goes too. When a project already started it stays with the project, marked Cancelled.
+  const mirror = client.clientCode ? await Client.findOne({ code: client.clientCode, specialId: id }).select("code").lean() : null;
+  const started = mirror ? Boolean(await Project.exists({ clientCode: mirror.code })) : false;
+  if (mirror && started) await Client.updateOne({ code: mirror.code }, { stage: "cancelled" });
+  else if (mirror) {
+    await Client.deleteOne({ code: mirror.code });
+    // One that came from a lead is not added again from it.
+    await Lead.updateOne({ clientCode: mirror.code }, { clientRemoved: true });
+  }
   const docs = await SpecialDoc.deleteMany({ clientId: id });
   await writeAudit(user.username, "special.client.deleted", { code: client.code, name: client.name, documents: docs.deletedCount });
   refresh();
-  return done(docs.deletedCount ? `${client.name} and ${docs.deletedCount} document${docs.deletedCount === 1 ? "" : "s"} deleted.` : `${client.name} deleted.`);
+  revalidatePath("/clients");
+  const kept = started ? " Its project is kept, and it shows as Cancelled in All clients." : "";
+  return done(`${docs.deletedCount ? `${client.name} and ${docs.deletedCount} document${docs.deletedCount === 1 ? "" : "s"} deleted.` : `${client.name} deleted.`}${kept}`);
+}
+
+/**
+ * "Make special": a normal client whose work is free. It joins the special clients with the same code, project and team, and leaves Finance.
+ * A client who paid stays normal, so income never loses its client. "Move to Clients" is the way back.
+ */
+export async function makeSpecialClientAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireAction("payments.approve");
+  const code = String(formData.get("code") ?? "");
+  const type = SPECIAL_TYPES.find((t) => t === formData.get("type"));
+  if (!type) return { ok: false, message: "Choose a type.", errors: { type: "Choose a type." } };
+  await connectDb();
+  const client = await Client.findOne({ code }).lean();
+  if (!client) return fail("Client not found.");
+  if (client.specialId) return fail(`${client.name} is already a special client.`);
+  if (client.guest) return fail(`${client.name} is a guest entry, so it can't be made special.`);
+  if ((await ManualSale.exists({ clientCode: code, $or: [{ collected: { $gt: 0 } }, { "payments.0": { $exists: true } }] })) || (await Payment.exists({ clientCode: code, status: "confirmed" }))) {
+    return fail(`${client.name} has paid, so they stay a normal client. If the payment was a mistake, remove it in Finance, Clients first.`);
+  }
+  if (await Payment.exists({ clientCode: code, status: "pending" })) return fail(`${client.name} has a payment waiting for approval. Reject it under Approvals first.`);
+
+  const details = { name: client.name, type, contact: client.contactName, phone: client.phone, email: client.email, address: client.address, moved: false, clientCode: code };
+  const sentTo = client.held ? [] : client.workType === "both" ? ["pm", "marketing"] : [client.workType === "marketing" ? "marketing" : "pm"];
+  // One that was special before comes back to its old record, with its documents.
+  let special = await SpecialClient.findOneAndUpdate({ clientCode: code, moved: true }, { ...details, sentTo }, { returnDocument: "after" }).lean();
+  if (!special) {
+    special = (await SpecialClient.create({ ...details, sentTo, code: `SC-${String(await nextSeq("special-client")).padStart(3, "0")}` })).toObject();
+  }
+  await ManualSale.deleteMany({ clientCode: code, collected: 0 });
+  await Client.updateOne({ code }, { specialId: String(special._id), service: `Special client · ${type}`, installments: [], ...(client.stage === "cancelled" ? { stage: "expected", early: true } : {}) });
+  await writeAudit(user.username, "special.client.made", { code: special.code, client: code, name: client.name });
+  refresh();
+  for (const path of ["/clients", "/finance", "/finance/clients", "/finance/installments"]) revalidatePath(path);
+  return done(`${client.name} is now a special client (free).`);
 }
 
 /**

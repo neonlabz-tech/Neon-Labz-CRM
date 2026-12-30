@@ -127,7 +127,7 @@ const RULES: [string, RegExp][] = [
 ];
 
 /** Picks an icon from the package name when nobody chose one. */
-export function guessIcon(name: string, category = ""): string {
+function guessIcon(name: string, category = ""): string {
   for (const [id, pattern] of RULES) if (pattern.test(name)) return id;
   if (/market/i.test(category)) return "marketing";
   if (/software/i.test(category)) return "software";

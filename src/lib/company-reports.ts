@@ -138,7 +138,7 @@ export async function buildReport(id: ReportId, from: string, to: string): Promi
   }
 
   if (id === "clients") {
-    const clients = await Client.find({ approvedAt: stamp }).select("code name service workType salesOwner approvedAt phone").sort({ approvedAt: -1 }).limit(5000).lean();
+    const clients = await Client.find({ approvedAt: stamp, stage: { $nin: ["expected", "cancelled"] } }).select("code name service workType salesOwner approvedAt phone").sort({ approvedAt: -1 }).limit(5000).lean();
     const work = (value: string) => ({ software: "Software", marketing: "Marketing", both: "Software + marketing" })[value as "software"] ?? value;
     return {
       title,

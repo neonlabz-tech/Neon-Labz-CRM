@@ -9,12 +9,12 @@ export const EARLY_GRACE_MINUTES = 10;
 /** The first day the hours above apply. Earlier days keep the old hours (9:00 AM to 5:00 PM, 10 minutes' grace), so past late and early records do not change. */
 export const NEW_HOURS_FROM = "2026-12-18";
 const OLD_HOURS = { start: "09:00", end: "17:00", lateGrace: 10, earlyGrace: 10 };
-export const hoursOn = (date: string) => (date >= NEW_HOURS_FROM ? { start: WORK_START, end: WORK_END, lateGrace: GRACE_MINUTES, earlyGrace: EARLY_GRACE_MINUTES } : OLD_HOURS);
+const hoursOn = (date: string) => (date >= NEW_HOURS_FROM ? { start: WORK_START, end: WORK_END, lateGrace: GRACE_MINUTES, earlyGrace: EARLY_GRACE_MINUTES } : OLD_HOURS);
 /** The people who press "Start my day". The Super Admin does not. */
-export const ATTENDANCE_ROLES = ["employee", "sales", "pm", "marketing"] as const;
+export const ATTENDANCE_ROLES = ["employee", "sales", "saleshead", "pm", "marketing"] as const;
 
 /** The one leave type that always covers the whole day. Every other type is given the hours it covers. */
-export const NON_APPROVED_LEAVE = "Non-approved Leave";
+const NON_APPROVED_LEAVE = "Non-approved Leave";
 export type LeaveSlot = { type: string; fromTime?: string | null; toTime?: string | null } | null;
 
 const toMinutes = (hhmm: string) => { const [h = 0, m = 0] = hhmm.split(":").map(Number); return h * 60 + m; };

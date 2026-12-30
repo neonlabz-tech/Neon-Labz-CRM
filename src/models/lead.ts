@@ -25,6 +25,9 @@ const schema = new mongoose.Schema(
     own: { type: Boolean, default: false },
     date: { type: String, required: true },
     business: { type: String, required: true, trim: true },
+    /** The main person at the business; goes to the client when the lead is converted. */
+    contactName: { type: String, default: "" },
+    contactTitle: { type: String, default: "" },
     phone: { type: String, default: "" },
     phoneDigits: { type: String, default: "" },
     email: { type: String, default: "" },
@@ -36,6 +39,8 @@ const schema = new mongoose.Schema(
     next: { type: String, default: "" },
     notes: { type: String, default: "" },
     clientCode: { type: String, default: "" },
+    /** The Super Admin removed this lead's client, so it is not added again by itself. */
+    clientRemoved: { type: Boolean, default: false },
     latestFollowUpAt: { type: Date, default: null },
     calls: { type: [call], default: [] },
   },
@@ -50,5 +55,5 @@ schema.index({ createdAt: -1 });
 
 export type LeadDoc = InferSchemaType<typeof schema>;
 const cachedLead = mongoose.models.Lead as Model<LeadDoc> | undefined;
-if (process.env.NODE_ENV !== "production" && cachedLead && !cachedLead.schema.path("own")) mongoose.deleteModel("Lead");
+if (process.env.NODE_ENV !== "production" && cachedLead && !cachedLead.schema.path("contactName")) mongoose.deleteModel("Lead");
 export const Lead: Model<LeadDoc> = (mongoose.models.Lead as Model<LeadDoc>) || mongoose.model<LeadDoc>("Lead", schema);

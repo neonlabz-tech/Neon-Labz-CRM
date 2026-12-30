@@ -1,13 +1,17 @@
 import Link from "next/link";
+import { Crown, Percent } from "lucide-react";
 import { PeriodFilter } from "@/components/finance/period-filter";
-import { StaffTargetForm } from "@/components/sales/target-forms";
+import { HeadRateForm, StaffTargetForm } from "@/components/sales/target-forms";
 import { EmptyState, PageHeader } from "@/components/ui/card";
+import { DialogButton } from "@/components/ui/dialog-button";
 import { Panel } from "@/components/ui/panel";
 import { requireAction } from "@/lib/auth";
 import { dateIn } from "@/lib/dashboard";
 import { todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
 import { readPeriod } from "@/lib/finance";
+import { commissionEarned } from "@/lib/my-sales";
+import { can } from "@/lib/permissions";
 import { formatMoney } from "@/lib/money";
 import { param, type SearchParams } from "@/lib/pagination";
 import { companyGoals, goalsFor, periodTarget } from "@/lib/sales-targets";
@@ -21,19 +25,22 @@ export const metadata = { title: "Sales team" };
 type Row = { _id: string; n: number };
 
 export default async function SalesTeamPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireAction("sales.targets");
+  const viewer = await requireAction("sales.targets");
   const sp = await searchParams;
   const { year, month, prefix } = readPeriod(sp, todayISO());
   const edit = param(sp, "edit").toUpperCase();
   await connectDb();
   const dates = dateIn(prefix, "date");
-  const [staff, saved, collected, leads, company] = await Promise.all([
+  const [heads, staff, saved, collected, leads, company] = await Promise.all([
+    User.find({ role: "saleshead", active: true }).select("username fullName").sort({ username: 1 }).limit(20).lean(),
     User.find({ role: "sales", active: true }).select("username fullName").sort({ username: 1 }).limit(200).lean(),
     SalesTarget.find().select("username name target rate dailyLeads dailyCalls").lean(),
     Payment.aggregate<Row>([{ $match: { status: "confirmed", ...dates } }, { $group: { _id: "$owner", n: { $sum: "$amount" } } }]),
     Lead.aggregate<Row>([{ $match: dates }, { $group: { _id: "$owner", n: { $sum: 1 } } }]),
     companyGoals(),
   ]);
+  const headEarned = await commissionEarned(heads.map((h) => h.username), prefix);
+  const setsHeadRate = can(viewer.role, "saleshead.rate");
   const own = new Map(saved.map((s) => [s.username, s]));
   const money = new Map(collected.map((r) => [r._id, r.n]));
   const count = new Map(leads.map((r) => [r._id, r.n]));
@@ -56,6 +63,26 @@ export default async function SalesTeamPage({ searchParams }: { searchParams: Pr
         </Panel>
       )}
       <PeriodFilter basePath="/sales-team" year={year} month={month} />
+      {heads.map((head) => {
+        const got = headEarned.get(head.username) ?? { sales: 0, rate: 0, earned: 0 };
+        const name = head.fullName || head.username;
+        return (
+          <article key={head.username} className="mb-5 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl border border-[#dcc8fb] bg-[#f1e8ff] p-5">
+            <div className="flex min-w-48 flex-1 items-center gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#6420cc] text-white" aria-hidden="true"><Crown className="h-5 w-5" /></span>
+              <div className="min-w-0"><p className="truncate font-semibold">{name}</p><p className="text-xs text-muted">Sales Head · {head.username}</p></div>
+            </div>
+            <div><p className="text-xs text-muted">Team&apos;s approved sales</p><p className="text-lg font-bold">{formatMoney(got.sales)}</p></div>
+            <div><p className="text-xs text-muted">Percentage</p><p className="text-lg font-bold">{got.rate ? `${got.rate}%` : "Not set"}</p></div>
+            <div><p className="text-xs text-muted">Commission earned</p><p className="text-lg font-bold text-success">{formatMoney(got.earned)}</p></div>
+            {setsHeadRate && (
+              <DialogButton large variant="primary" label="Set percentage" title="Sales Head percentage" subtitle={`${name} · ${head.username}`} headerIcon={<Percent className="h-5 w-5" />} text="Set percentage" icon={undefined}>
+                <HeadRateForm username={head.username} rate={got.rate} />
+              </DialogButton>
+            )}
+          </article>
+        );
+      })}
       {staff.length === 0 ? <EmptyState title="No sales team yet" text="Add a salesperson in People & logins to set targets." /> : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {await Promise.all(staff.map(async (user) => {

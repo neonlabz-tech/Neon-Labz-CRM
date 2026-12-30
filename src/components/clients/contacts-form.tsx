@@ -68,11 +68,11 @@ export function ContactsForm({ values, canSetWork = false, logo = "" }: { values
           <option value="both">Software + marketing</option>
         </SelectField>
       )}
-      <Field label="Main person" required name="contactName" defaultValue={values.contactName} maxLength={120} />
+      <Field label="Main person" name="contactName" defaultValue={values.contactName} maxLength={120} />
       <Field label="Main person title" name="contactTitle" defaultValue={values.contactTitle} maxLength={120} />
       <Field label="Assigned person" name="assignedPerson" defaultValue={values.assignedPerson} maxLength={120} />
       <Field label="Email" name="email" type="email" defaultValue={values.email} />
-      <Field label="Contact number" name="phone" type="tel" inputMode="tel" placeholder="077-123-4567" defaultValue={values.phone} />
+      <Field label="Contact number" name="phone" type="tel" inputMode="tel" placeholder="077-123-4567 or +1 416-555-0123" defaultValue={values.phone} />
       <Field label="Address" name="address" defaultValue={values.address} maxLength={300} />
       <div className="sm:col-span-2"><TextareaField label="Notes" name="notes" defaultValue={values.notes} rows={2} maxLength={2000} /></div>
       <div className="space-y-3 sm:col-span-2">

@@ -6,7 +6,7 @@ import { writeAudit } from "@/lib/audit";
 import { connectDb } from "@/lib/db";
 import { done, fail } from "@/lib/form";
 import { cents } from "@/lib/money";
-import { notifyRole, notifyUsers, notifyWork } from "@/lib/notify";
+import { notifyRole, notifyUsers } from "@/lib/notify";
 import { workTypeOf } from "@/lib/work-type";
 import { Quotation } from "@/models/quotation";
 import { deleteFromR2 } from "@/lib/r2";
@@ -18,7 +18,7 @@ import { Payment } from "@/models/payment";
 import type { ActionState } from "@/types";
 
 function refresh() {
-  for (const path of ["/approvals", "/payments", "/clients", "/dashboard"]) revalidatePath(path);
+  for (const path of ["/approvals", "/payments", "/clients", "/dashboard", "/finance", "/finance/clients", "/finance/revenue"]) revalidatePath(path);
 }
 
 export async function approveInvoiceAction(invoiceId: string): Promise<ActionState> {
@@ -49,22 +49,27 @@ export async function approveInvoiceAction(invoiceId: string): Promise<ActionSta
   const quote = await Quotation.findById(payment.quoteId).select("items").lean();
   const services = [...new Set((quote?.items ?? []).map((i) => i.service).filter((v): v is string => !!v))];
   const workType = workTypeOf(...(services.length ? services : [lead?.service]));
-  const existed = await Client.exists({ code: payment.clientCode });
+  const existed = await Client.findOne({ code: payment.clientCode }).select("stage held workType").lean();
+  // The team the Super Admin already chose is kept.
+  const team = existed && !existed.held && existed.workType ? existed.workType : workType;
+  // An expected client (or one that was cancelled) is confirmed by this payment, from today.
+  const confirmedNow = Boolean(existed?.stage && existed.stage !== "confirmed");
   await Client.updateOne(
     { code: payment.clientCode },
     {
-      $set: { name: payment.clientName, email: lead?.email ?? "", phone: lead?.phone ?? "", address: lead?.address ?? "", service: services.join(", ") || lead?.service || "", workType, leadId: payment.leadId, salesOwner: payment.owner },
-      $setOnInsert: { approvedAt: new Date() },
+      // The details of a client who is already there may have been edited since, so a payment never writes over them.
+      $set: { workType: team, leadId: payment.leadId, salesOwner: payment.owner, stage: "confirmed", ...(confirmedNow ? { approvedAt: new Date() } : {}) },
+      $setOnInsert: {
+        name: payment.clientName, contactName: lead?.contactName ?? "", contactTitle: lead?.contactTitle ?? "", email: lead?.email ?? "", phone: lead?.phone ?? "", address: lead?.address ?? "",
+        service: services.join(", ") || lead?.service || "", held: true, ...(confirmedNow ? {} : { approvedAt: new Date() }),
+      },
     },
     { upsert: true }
   );
 
   if (invoice.salesOwner !== admin.username) await notifyUsers([invoice.salesOwner], `The Super Admin approved the payment for ${invoice.clientName}. Receipt ${invoice.receiptNo} is ready.`, "/payments");
-  if (!existed) {
-    const text = `${invoice.clientName} is now a client. Open Clients to start the project.`;
-    await notifyRole("superadmin", text, "/clients");
-    await notifyWork(workType, text, "/clients");
-  }
+  // The PM and Marketing are told when the Super Admin sends them the client, never about payments.
+  if (!existed || existed.held) await notifyRole("superadmin", `${invoice.clientName} paid. Open Clients to choose who does the work.`, "/clients");
   await writeAudit(admin.username, "payment.approved", { receiptNo: invoice.receiptNo });
   refresh();
   return done(`${invoice.receiptNo} approved. ${invoice.clientName} is now a client.`);

@@ -1,4 +1,5 @@
 import { Eye, Pencil, Trash2 } from "lucide-react";
+import { ContributionRace } from "@/components/company/contribution-race";
 import { CompanyTaskForm } from "@/components/company/company-task-form";
 import { Badge } from "@/components/ui/badge";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
@@ -110,6 +111,7 @@ export default async function CompanyTasksPage() {
   <li><span className="mr-2 font-bold">03.</span>After review, once your task is marked as <strong>Done</strong>. You will earn <span className="whitespace-nowrap rounded-md bg-red-600 px-1.5 py-0.5 font-extrabold text-white">2 points</span>.</li>
   <li><span className="mr-2 font-bold">04.</span>Only the best-performing participant who meets all requirements will be marked as Done.</li>
 </ol>
+      <ContributionRace username={user.username} admin={admin} />
       {items.length === 0 ? <EmptyState title="No company tasks yet" text={admin ? "Add a task and how many people it needs. People take it from here." : "When the company adds work anyone can take, it shows up here."} /> : (
         <Card className="mb-6">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">

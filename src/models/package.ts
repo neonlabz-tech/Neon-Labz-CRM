@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
 export const CATEGORIES = ["Software development", "Marketing", "Both"] as const;
-export const DURATIONS = ["Per project", "Per month", "3 months"] as const;
+export const DURATIONS = ["Per project", "Per month", "3 months", "Per year"] as const;
 
 const schema = new mongoose.Schema(
   {
@@ -24,5 +24,6 @@ schema.index({ name: 1 });
 
 export type PackageDoc = InferSchemaType<typeof schema>;
 const cached = mongoose.models.Package as Model<PackageDoc> | undefined;
-if (process.env.NODE_ENV !== "production" && cached && (!cached.schema.path("included") || !cached.schema.path("summary"))) mongoose.deleteModel("Package");
+// While developing, the model from before an edit is dropped, so a new field or duration works without a restart.
+if (process.env.NODE_ENV !== "production" && cached) mongoose.deleteModel("Package");
 export const Package: Model<PackageDoc> = (mongoose.models.Package as Model<PackageDoc>) || mongoose.model<PackageDoc>("Package", schema);

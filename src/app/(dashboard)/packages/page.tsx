@@ -4,6 +4,7 @@ import { PackageView } from "@/components/packages/package-view";
 import Link from "next/link";
 import { PdfLink } from "@/components/ui/pdf-link";
 import { Eye, Plus } from "lucide-react";
+import { HandbookButton } from "@/components/packages/handbook-button";
 import { PackageRowActions } from "@/components/packages/package-actions";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader } from "@/components/ui/card";
@@ -11,6 +12,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { Pagination, SearchBar } from "@/components/ui/list-controls";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
+import { HANDBOOK_PACKAGES, packageKey } from "@/lib/handbook-packages";
 import { formatMoney } from "@/lib/money";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { can } from "@/lib/permissions";
@@ -40,13 +42,16 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
     Package.countDocuments(filter),
   ]);
 
+  const have = manage ? new Set((await Package.find().select("name").lean()).map((p) => packageKey(p.name))) : new Set<string>();
+  const handbook = HANDBOOK_PACKAGES.map((p) => ({ no: p.no, name: p.name, category: p.category, price: p.price, duration: p.duration, from: Boolean(p.from), added: have.has(packageKey(p.name)) }));
+
   const filters: { name: string; label: string; value: string; options: { value: string; label: string }[] }[] = [{ name: "category", label: "All categories", value: category, options: CATEGORIES.map((c) => ({ value: c, label: c })) }];
   if (manage) filters.push({ name: "status", label: "All statuses", value: status, options: [{ value: "active", label: "Active" }, { value: "archived", label: "Archived" }] });
 
   return (
     <>
       <PageHeader title="Packages" subtitle={manage ? "The services you sell. Quotations are built from these." : "The services you can quote. Only the Super Admin can change them."}>
-        {manage && <Link prefetch={false} href="/packages/new" className="brand-gradient inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"><Plus className="h-4 w-4" />Add package</Link>}
+        {manage && <div className="flex flex-wrap gap-2">{handbook.some((p) => !p.added) && <HandbookButton items={handbook} />}<Link prefetch={false} href="/packages/new" className="brand-gradient inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-white"><Plus className="h-4 w-4" />Add package</Link></div>}
       </PageHeader>
       <SearchBar q={q} placeholder="Search packages" filters={filters} />
       {rows.length === 0 ? (
@@ -55,6 +60,7 @@ export default async function PackagesPage({ searchParams }: { searchParams: Pro
         <DataTable
           rows={rows}
           rowKey={(r) => String(r._id)}
+          numberFrom={skipOf(page)}
           columns={[
             {
               header: "Package",

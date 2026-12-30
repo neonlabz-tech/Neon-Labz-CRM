@@ -9,7 +9,7 @@ import { connectDb } from "@/lib/db";
 import { formatMoney } from "@/lib/money";
 import { escapeRegex, pageOf, limitOf, skipOf, param, type SearchParams } from "@/lib/pagination";
 import { keepOwn, ownLeads, ownView, salesLeads } from "@/lib/own";
-import { ownerScope } from "@/lib/permissions";
+import { ownerScope, seesSalesTeam } from "@/lib/permissions";
 import { dateRange, readRange } from "@/lib/sales-range";
 import { Badge } from "@/components/ui/badge";
 import { Invoice } from "@/models/invoice";
@@ -30,10 +30,10 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
 
   await connectDb();
   // Converted clients, plus any lead that already has a quotation sent.
-  const quotedIds = await Quotation.distinct("leadId", { ...ownerScope(user), ...(own ? { owner: user.username } : {}) });
+  const quotedIds = await Quotation.distinct("leadId", { ...(user.role === "saleshead" ? {} : ownerScope(user)), ...(own ? { owner: user.username } : {}) });
   const and: Record<string, unknown>[] = [{ $or: [{ status: "Converted" }, { leadId: { $in: quotedIds } }] }];
   const filter: Record<string, unknown> = { $and: and, ...ownerScope(user), ...(own ? ownLeads(user.username) : user.role === "superadmin" ? salesLeads(user.username) : {}) };
-  if (user.role === "superadmin" && !own && range.seller) filter.owner = range.seller;
+  if (seesSalesTeam(user.role) && !own && range.seller) filter.owner = range.seller;
   const created = dateRange(range);
   if (created) filter.createdAt = created;
   if (q) {
@@ -41,7 +41,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     and.push({ $or: [{ business: rx }, { clientCode: rx }, { leadId: rx }] });
   }
 
-  const sellers = user.role === "superadmin" && !own ? await User.find({ role: "sales" }).select("username fullName").sort({ username: 1 }).lean() : [];
+  const sellers = seesSalesTeam(user.role) && !own ? await User.find({ role: "sales" }).select("username fullName").sort({ username: 1 }).lean() : [];
   const [clients, total] = await Promise.all([
     Lead.find(filter).select("leadId business clientCode owner status").sort({ createdAt: -1 }).skip(skipOf(page)).limit(limitOf(page)).lean(),
     Lead.countDocuments(filter),
@@ -73,7 +73,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
             { header: "Collected", cell: (c) => (byLead.has(c.leadId) ? formatMoney(collected.get(String(byLead.get(c.leadId)!._id)) ?? 0) : "—") },
             { header: "Remaining", cell: (c) => { const quote = byLead.get(c.leadId); return quote ? formatMoney(Math.max(0, quote.total - (collected.get(String(quote._id)) ?? 0))) : "—"; } },
             { header: "Status", cell: (c) => { const quote = byLead.get(c.leadId); if (!quote) return <Badge tone="brand">No quotation</Badge>; const got = collected.get(String(quote._id)) ?? 0; return got >= quote.total ? <Badge tone="success">Paid</Badge> : got > 0 ? <Badge tone="warning">Part paid</Badge> : <Badge tone="info">Unpaid</Badge>; } },
-            ...(user.role === "superadmin" ? [{ header: "Assigned to", cell: (c: (typeof clients)[number]) => c.owner }] : []),
+            ...(seesSalesTeam(user.role) ? [{ header: "Assigned to", cell: (c: (typeof clients)[number]) => c.owner }] : []),
             { header: "Valid until", cell: (c) => byLead.get(c.leadId)?.valid || "—" },
             {
               header: "Actions",

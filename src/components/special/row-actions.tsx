@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { FilePlus, Pencil, Plus, Send, Trash2, UserPlus } from "lucide-react";
+import { ArrowRightLeft, FilePlus, Pencil, Plus, Send, Trash2, UserPlus } from "lucide-react";
 import { InfoForm } from "@/components/marketing/info-form";
 import { ProposalForm } from "@/components/reports/proposal-form";
 import { SrsForm } from "@/components/reports/forms";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { DialogButton } from "@/components/ui/dialog-button";
 import { ActionForm } from "@/components/ui/form";
-import { SelectField } from "@/components/ui/field";
+import { Field, SelectField } from "@/components/ui/field";
+import { MultiSuggestField } from "@/components/ui/suggest";
+import { GoesToField } from "@/components/sales/goes-to-field";
+import { moveSpecialClientAction } from "@/server/manual-sale-actions";
 import { PdfLink } from "@/components/ui/pdf-link";
 import { clearSpecialInfoAction, deleteSpecialClientAction, deleteSpecialDocAction, saveSpecialInfoAction, saveSpecialProposalAction, saveSpecialSrsAction, sendSpecialClientAction, unsendSpecialClientAction } from "@/server/special-actions";
 import { ClientForm, QuoteForm, type ClientDefaults, type ClientOption, type QuoteDefaults } from "./forms";
@@ -94,12 +97,34 @@ function SendButton({ id, name, sentTo, freelancers }: { id: string; name: strin
   );
 }
 
-export function ClientActions({ client, sentTo = [], freelancers = [] }: { client: ClientDefaults & { id: string }; sentTo?: string[]; freelancers?: Freelancer[] }) {
+type MovePackages = { name: string; category: string }[];
+
+/** A client who is not special after all: moved to the normal Clients and Finance. The budget and the old dates can wait. */
+export function MoveButton({ id, name, packages, today, goesTo = "project" }: { goesTo?: "project" | "marketing" | "both"; id: string; name: string; packages: MovePackages; today: string }) {
+  return (
+    <DialogButton label="Move to Clients" title="Move to Clients" subtitle={name} variant="primary" headerIcon={<ArrowRightLeft className="h-5 w-5" />}>
+      <ActionForm action={moveSpecialClientAction} submit="Move to Clients" className="grid gap-4 sm:grid-cols-2">
+        <input type="hidden" name="id" value={id} />
+        <p className="rounded-xl bg-canvas px-4 py-3 text-sm sm:col-span-2">You can click <b>Move to Clients</b> now and fill in the rest later, or enter the budget and old dates here.</p>
+        <MultiSuggestField label="Service or package" name="service" options={packages.map((p) => p.name)} placeholder="Pick, or type and press Enter" />
+        <Field label="Project budget (LKR)" name="amount" type="number" min="0" step="0.01" />
+        <Field label="Date agreed (old date)" name="date" type="date" max={today} />
+        <GoesToField defaultValue={goesTo} defaultOwner="" categories={Object.fromEntries(packages.map((p) => [p.name.toLowerCase(), p.category]))} />
+        <Field label="Already paid (LKR)" required name="paid" type="number" min="0" step="0.01" defaultValue="0" />
+        <Field label="Paid on" name="paidDate" type="date" max={today} />
+        <p className="text-xs text-muted sm:col-span-2">Paid money counts as income on the date you enter. If it came in several payments, enter the first one here and add the others with Add payment in Finance, Clients. Documents and projects are kept.</p>
+      </ActionForm>
+    </DialogButton>
+  );
+}
+
+export function ClientActions({ client, sentTo = [], freelancers = [], packages, today }: { client: ClientDefaults & { id: string }; sentTo?: string[]; freelancers?: Freelancer[]; /** Left out for people who do not handle payments. */ packages?: MovePackages; today: string }) {
   return (
     <div className="flex gap-2">
+      {packages && <MoveButton id={client.id} name={client.name ?? ""} packages={packages} today={today} goesTo={sentTo.includes("marketing") ? (sentTo.includes("pm") ? "both" : "marketing") : "project"} />}
       <SendButton id={client.id} name={client.name ?? ""} sentTo={sentTo} freelancers={freelancers} />
       <DialogButton label="Edit" title="Edit client" subtitle={client.name} icon={edit} headerIcon={edit}><ClientForm defaults={client} /></DialogButton>
-      <ConfirmButton icon={bin} label="Delete" title="Delete this client?" text="Its quotations, proposals, SRS documents and info are deleted with it. This cannot be undone." confirmLabel="Delete" run={() => deleteSpecialClientAction(client.id)} />
+      <ConfirmButton icon={bin} label="Delete" title="Delete this client?" text="Its quotations, proposals, SRS documents and info are deleted with it, and it leaves All clients. A project already started is kept. This cannot be undone." confirmLabel="Delete" run={() => deleteSpecialClientAction(client.id)} />
     </div>
   );
 }

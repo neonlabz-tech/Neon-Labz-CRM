@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { cents } from "@/lib/money";
+import { EMAIL_ERROR, PHONE_ERROR, formatPhone, validEmail, validPhone } from "@/lib/phone";
 import { ISO_DATE } from "@/lib/dates";
 import { GOES_TO, MANUAL_SALE_STATUSES, UNASSIGNED } from "@/models/manual-sale";
 
@@ -19,6 +21,34 @@ export const manualSaleSchema = z
   })
   .refine((v) => v.collected <= v.amount, { path: ["collected"], message: "Collection cannot exceed the sale value." })
   .refine((v) => v.goesTo !== "own" || v.owner === UNASSIGNED, { path: ["goesTo"], message: "Only an unassigned sale can be handled by the Super Admin." });
+
+/** "Add client": a client who is expected but has not paid yet. */
+export const expectedClientSchema = z.object({
+  id: z.string().optional(),
+  leadId: z.string().max(40).optional(),
+  business: z.string().trim().min(1, "Client name is required.").max(160),
+  service: z.string().trim().min(1, "Service or package is required.").max(160),
+  amount: money("Enter the project price.").refine((v) => v > 0, "Enter the project price."),
+  expectedMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose the month you expect the first payment."),
+  goesTo: z.enum(["project", "marketing", "both"], "Choose who does the work."),
+  contactName: z.string().trim().max(120).default(""),
+  contactTitle: z.string().trim().max(120).default(""),
+  phone: z.string().trim().max(20).refine((v) => !v || validPhone(v), PHONE_ERROR).transform((v) => (v ? formatPhone(v) : "")).default(""),
+  email: z.string().trim().max(160).refine((v) => !v || validEmail(v), EMAIL_ERROR).default(""),
+  address: z.string().trim().max(300).default(""),
+});
+
+/** "Move to Clients": a special client becomes a normal client. The budget and dates of work agreed earlier can be filled in now or later. */
+export const moveSpecialSchema = z.object({
+  id: z.string().min(1),
+  service: z.string().trim().max(160).default(""),
+  amount: money("Enter the project budget, or leave it empty."),
+  date: z.string().regex(ISO_DATE, "Choose the date the work was agreed.").or(z.literal("")).default(""),
+  paid: money("Enter the amount already paid, or 0."),
+  paidDate: z.string().regex(ISO_DATE, "Choose the payment date.").or(z.literal("")).default(""),
+  goesTo: z.enum(["project", "marketing", "both"], "Choose who does the work."),
+}).refine((v) => cents(v.paid) <= cents(v.amount), { path: ["paid"], message: "The paid amount is more than the budget." })
+  .refine((v) => v.paid === 0 || v.paidDate !== "", { path: ["paidDate"], message: "Choose the date this was paid." });
 
 export const salePaymentSchema = z.object({
   id: z.string().min(1),
