@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { ISO_DATE } from "@/lib/dates";
-import { EMAIL_ERROR, PHONE_ERROR, formatPhone, validEmail, validSriLankanPhone } from "@/lib/phone";
+import { EMAIL_ERROR, PHONE_ERROR, formatPhone, validEmail, validPhone } from "@/lib/phone";
 import { SPECIAL_TYPES } from "@/models/special";
 import { proposalSchema, srsSchema } from "@/schemas/report";
 
 const email = z.string().trim().max(160).refine((v) => !v || validEmail(v), EMAIL_ERROR);
-const phone = z.string().trim().max(20).refine((v) => !v || validSriLankanPhone(v), PHONE_ERROR).transform((v) => (v ? formatPhone(v) : ""));
+const phone = z.string().trim().max(20).refine((v) => !v || validPhone(v), PHONE_ERROR).transform((v) => (v ? formatPhone(v) : ""));
 
 export const specialClientSchema = z.object({
   id: z.string().optional(),

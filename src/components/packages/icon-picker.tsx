@@ -13,7 +13,7 @@ export function PackageIconSvg({ id, className }: { id: string; className?: stri
 type PickerProps = { value: string; onChange: (id: string) => void; label?: string; hint?: string };
 
 /** A row of icons to choose from. Empty means "Auto": the icon is picked from the package name. */
-export function IconPicker({ value, onChange, label = "Icon on the quotation", hint = "Auto picks an icon from the package name." }: PickerProps) {
+function IconPicker({ value, onChange, label = "Icon on the quotation", hint = "Auto picks an icon from the package name." }: PickerProps) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const shown = q ? PACKAGE_ICONS.filter((icon) => icon.label.toLowerCase().includes(q) || icon.id.includes(q)) : PACKAGE_ICONS;

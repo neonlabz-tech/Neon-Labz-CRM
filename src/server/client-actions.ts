@@ -6,13 +6,16 @@ import { writeAudit } from "@/lib/audit";
 import { connectDb } from "@/lib/db";
 import { done, fail, invalid } from "@/lib/form";
 import { deleteFromR2 } from "@/lib/r2";
+import { notifyRole } from "@/lib/notify";
 import { uploadFile } from "@/lib/uploads";
 import { clientContactsSchema } from "@/schemas/client";
 import { Client } from "@/models/client";
 import { Invoice } from "@/models/invoice";
+import { Lead } from "@/models/lead";
 import { ManualSale } from "@/models/manual-sale";
 import { Payment } from "@/models/payment";
 import { Project } from "@/models/project";
+import { SpecialClient } from "@/models/special";
 import type { ActionState } from "@/types";
 
 export async function saveClientLogoAction(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -54,11 +57,41 @@ export async function saveClientContactsAction(_: ActionState, formData: FormDat
   const result = await Client.updateOne({ code }, { ...rest, ...logoChange, email, phone, ...(canSetWork && workType ? { workType } : {}) });
   if (!result.matchedCount) return fail("Client not found.");
   if ("logo" in logoChange && existing.logo) await deleteFromR2(existing.logo);
-  await Project.updateMany({ clientCode: code }, { clientName: rest.name });
+  // The same name everywhere: projects, Finance and the special clients list.
+  await Promise.all([
+    Project.updateMany({ clientCode: code }, { clientName: rest.name }),
+    ManualSale.updateMany({ clientCode: code }, { business: rest.name }),
+    SpecialClient.updateMany({ clientCode: code }, { name: rest.name }),
+  ]);
   await writeAudit(user.username, "client.update", { code });
-  revalidatePath("/clients");
-  revalidatePath("/projects");
+  for (const path of ["/clients", "/projects", "/finance/clients", "/special-clients"]) revalidatePath(path);
   return done("Client saved.");
+}
+
+/** The Super Admin chooses who works with a client: the PM, Marketing, both, or nobody yet. The team is notified and finds the client in Clients. */
+export async function sendClientAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireAction("payments.approve");
+  const code = String(formData.get("code") ?? "");
+  const target = String(formData.get("target") ?? "");
+  if (!["software", "marketing", "both", "none"].includes(target)) return { ok: false, message: "Choose who gets the client.", errors: { target: "Choose who gets the client." } };
+  await connectDb();
+  const client = await Client.findOne({ code }).select("name stage workType held").lean();
+  if (!client) return fail("Client not found.");
+  if (client.stage === "cancelled" && target !== "none") return fail(`${client.name} was cancelled. Bring them back in Finance, Clients first.`);
+  if (target === "none") {
+    if (await Project.exists({ clientCode: code, archived: false })) return fail(`${client.name} already has a project, so the team keeps seeing them.`);
+    await Client.updateOne({ code }, { held: true });
+  } else {
+    await Client.updateOne({ code }, { held: false, workType: target });
+    // Only a team that did not have the client before is told.
+    const had = (side: string) => !client.held && (client.workType === side || client.workType === "both");
+    const text = `${client.name} is ready for you. Open Clients to start the work.`;
+    if (target !== "marketing" && !had("software")) await notifyRole("pm", text, "/clients");
+    if (target !== "software" && !had("marketing")) await notifyRole("marketing", text, "/clients");
+  }
+  await writeAudit(user.username, "client.sent", { code, target });
+  revalidatePath("/clients");
+  return done(target === "none" ? `Only you see ${client.name} now.` : `${client.name} sent to ${{ software: "the PM", marketing: "Marketing", both: "the PM and Marketing" }[target]}.`);
 }
 
 /**
@@ -69,12 +102,18 @@ export async function deleteClientAction(code: string): Promise<ActionState> {
   const user = await requireAction("clients.delete");
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(code)) return fail("Client not found.");
   await connectDb();
-  const client = await Client.findOne({ code }).select("code name").lean();
+  const client = await Client.findOne({ code }).select("code name leadId specialId").lean();
   if (!client) return fail("Client not found.");
   if (await Project.exists({ clientCode: code })) return fail(`${client.name} has a project, so the client cannot be removed.`);
-  if ((await Payment.exists({ clientCode: code })) || (await Invoice.exists({ clientCode: code }))) return fail(`${client.name} has payment or receipt records, so the client cannot be removed.`);
-  if (await ManualSale.exists({ clientCode: code })) return fail(`${client.name} comes from a manual sale or guest entry. Remove it from there (Own projects, Leads, Guest tab).`);
+  if ((await Payment.exists({ clientCode: code, status: { $ne: "cancelled" } })) || (await Invoice.exists({ clientCode: code }))) return fail(`${client.name} has payment or receipt records, so the client cannot be removed.`);
+  if (await ManualSale.exists({ clientCode: code })) return fail(`${client.name} comes from a manual sale or guest entry. Remove it from there (Approvals, Manual sales; or Own projects, Leads, Guest tab).`);
   await Client.deleteOne({ code });
+  // A lead stays Converted, but its client is not added again; a special client is no longer with the PM or MD.
+  await Lead.updateOne({ clientCode: code }, { clientRemoved: true });
+  if (client.specialId) {
+    await SpecialClient.updateOne({ clientCode: code }, { clientCode: "", $pull: { sentTo: { $in: ["pm", "marketing"] } } });
+    revalidatePath("/special-clients");
+  }
   await writeAudit(user.username, "client.deleted", { code, name: client.name });
   revalidatePath("/clients");
   revalidatePath("/leads");

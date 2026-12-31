@@ -7,6 +7,7 @@ import { EmptyState, PageHeader } from "@/components/ui/card";
 import { requireAction } from "@/lib/auth";
 import { connectDb } from "@/lib/db";
 import { otherUsernames } from "@/lib/project-access";
+import { workTypeSettings } from "@/lib/work-type-settings";
 import { myProjectsFor, newWorkByProject } from "@/lib/my-projects";
 import { SpecialClient } from "@/models/special";
 
@@ -23,6 +24,8 @@ export default async function MyProjectsPage({ searchParams }: { searchParams: P
   // Special clients the Super Admin sent to the Other team (or to the team lead): shown here as cards, because they are not projects yet.
   const sentWhere = (user.role === "employee" && (await otherUsernames()).has(user.username) ? ["other", `fl:${user.username}`] : []).concat(user.lead ? ["lead"] : []);
   const sent = sentWhere.length ? await SpecialClient.find({ sentTo: { $in: sentWhere } }).select("code name type sentAt clientCode").sort({ sentAt: -1 }).limit(50).lean() : [];
+  // The people the Super Admin picked on the dashboard also see their tasks by type.
+  const work = user.role === "employee" ? await workTypeSettings() : null;
   const unreadOf = (code: string) => unread.get(`/projects/${code}`) ?? 0;
 
   return (
@@ -70,6 +73,7 @@ export default async function MyProjectsPage({ searchParams }: { searchParams: P
         </div>
       )}
       {user.role === "marketing" && <MyTaskTypes username={user.username} day={(await searchParams).day} />}
+      {work?.people.includes(user.username) && <MyTaskTypes username={user.username} day={(await searchParams).day} types={work.types} />}
     </>
   );
 }

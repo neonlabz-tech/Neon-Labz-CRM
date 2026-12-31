@@ -1,6 +1,6 @@
 import { Field, SelectField, TextareaField } from "@/components/ui/field";
 import { ActionForm } from "@/components/ui/form";
-import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, DEPARTMENT_KINDS, EMPLOYMENT_STATUSES, HR_ROLES, MEMBER_TYPES, WORK_TYPES } from "@/lib/hrms";
+import { ACTIVITY_CATEGORIES, ACTIVITY_STATUSES, DEPARTMENT_KINDS, EMPLOYMENT_STATUSES, HR_ROLES, memberLabel, MEMBER_TYPES, WORK_TYPES } from "@/lib/hrms";
 import { LeaveFields } from "@/components/hrms/leave-fields";
 import { saveActivityAction, saveDepartmentAction, saveEmployeeAction, saveLeaveAction } from "@/server/hrms-actions";
 import { PasswordField } from "@/components/auth/password-field";
@@ -22,7 +22,7 @@ export function DepartmentForm({ values }: { values: { id?: string; name: string
   );
 }
 
-export type EmployeeValues = { id?: string; name: string; email: string; phone: string; join: string; role: string; customRole: string; status: string; department: string; memberType: string; workType?: string };
+export type EmployeeValues = { id?: string; username?: string; name: string; email: string; phone: string; join: string; role: string; customRole: string; status: string; department: string; memberType: string; workType?: string };
 
 export function EmployeeForm({ values, departments }: { values: EmployeeValues; departments: Option[] }) {
   const editing = Boolean(values.id);
@@ -41,7 +41,7 @@ export function EmployeeForm({ values, departments }: { values: EmployeeValues; 
         <>
           <input type="hidden" name="department" value={values.department} />
           <input type="hidden" name="memberType" value={values.memberType} />
-          <p className="self-end text-sm text-muted">Department: <strong className="text-ink">{departments.find((d) => d.id === values.department)?.name}</strong> · {MEMBER_TYPES.find((m) => m.id === values.memberType)?.label}. These stay fixed because the login depends on them.</p>
+          <p className="self-end text-sm text-muted">Department: <strong className="text-ink">{departments.find((d) => d.id === values.department)?.name}</strong> · {memberLabel(values.memberType, values.username)}. These stay fixed because the login depends on them.</p>
         </>
       ) : (
         <>

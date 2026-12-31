@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
-import { ChevronDown, Crown, HeartHandshake, Laptop, BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, Wallet, X } from "lucide-react";
+import { ChevronDown, Crown, HeartHandshake, Laptop, BadgeCheck, Bell, Briefcase, CalendarRange, ClipboardList, Activity, Bug, ChartColumn, Gauge, HandCoins, UsersRound, FolderKanban, ListChecks, ChevronsLeft, FileText, LayoutDashboard, LogOut, Menu, Package, PhoneCall, Search, ShieldCheck, UserCog, UserRound, StickyNote, Wallet, X } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { LogoDecor } from "@/components/festive-decor";
 import { logoutAction } from "@/server/auth-actions";
@@ -23,19 +23,22 @@ function TargetArrow({ className }: { className?: string }) {
   );
 }
 
-const ICONS = {
+export const ICONS = {
   dashboard: LayoutDashboard, users: UserCog, audit: ShieldCheck, account: UserRound, leads: PhoneCall, quotes: FileText,
-  search: Search, payments: Wallet, approvals: BadgeCheck, clients: Briefcase, packages: Package, projects: FolderKanban, work: ListChecks, info: ClipboardList, hrms: UsersRound, issues: Bug, reports: FileText, mreports: ChartColumn, productivity: Gauge, activity: Activity, finance: HandCoins, plans: CalendarRange, notifications: Bell, milestones: TargetArrow, freelance: Laptop, teamlead: Crown, hrteam: HeartHandshake,
+  search: Search, payments: Wallet, approvals: BadgeCheck, clients: Briefcase, packages: Package, projects: FolderKanban, work: ListChecks, info: ClipboardList, hrms: UsersRound, issues: Bug, reports: FileText, mreports: ChartColumn, productivity: Gauge, activity: Activity, finance: HandCoins, plans: CalendarRange, notifications: Bell, milestones: TargetArrow, freelance: Laptop, teamlead: Crown, hrteam: HeartHandshake, notes: StickyNote,
 } satisfies Record<IconName, ComponentType<{ className?: string }>>;
 
 type Props = { groups: NavGroup[]; /** Open work per page address, shown as a badge on the menu item. */ badges?: Record<string, number>; name: string; roleLabel: string; collapsedByDefault: boolean; bell: React.ReactNode };
 
-export function Sidebar({ groups, badges = {}, name, roleLabel, collapsedByDefault, bell }: Props) {
+export function Sidebar({ groups: everything, badges = {}, name, roleLabel, collapsedByDefault, bell }: Props) {
   const background = "bg-gradient-to-b from-[#1c2142] via-[#4b1fa8] to-[#1c2142]";
   const pathname = usePathname();
   const params = useSearchParams();
   const own = params.get("own") === "1";
-  const current = activeItem(groups, pathname, own, params.get("pm") ?? "", params.get("work") === "1");
+  const found = activeItem(everything, pathname, own, params.get("pm") ?? "", params.get("work") === "1");
+  // The teams are inside the Dashboard, so the Dashboard is lit while one of them is open.
+  const groups = everything.map((g) => ({ ...g, items: g.items.filter((i) => !i.inDashboard) })).filter((g) => g.items.length > 0);
+  const current = found?.inDashboard ? groups.flatMap((g) => g.items).find((i) => i.href === "/dashboard") : found;
   const [collapsed, setCollapsed] = useState(collapsedByDefault);
   const [open, setOpen] = useState(false);
   // Headings the person folded (kept in this browser). The group with the page they are on never stays hidden.
@@ -118,7 +121,7 @@ export function Sidebar({ groups, badges = {}, name, roleLabel, collapsedByDefau
                       <Icon className="h-5 w-5 shrink-0" />
                       {!compact && <span className="truncate">{item.label}</span>}
                       {count > 0 && !compact && (
-                        <span className="ml-auto min-w-[1.5rem] rounded-full bg-fuchsia-500 px-2 py-0.5 text-center text-[11px] font-bold leading-none text-white shadow" title={`${count} open to take`}>{count > 99 ? "99+" : count}</span>
+                        <span className="ml-auto min-w-[1.5rem] rounded-full bg-fuchsia-500 px-2 py-0.5 text-center text-[11px] font-bold leading-none text-white shadow" title={item.href === "/notes" ? `${count} for today or late` : `${count} open to take`}>{count > 99 ? "99+" : count}</span>
                       )}
                       {count > 0 && compact && <span aria-hidden className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-fuchsia-500 ring-2 ring-[#2a1b6b]" />}
                     </Link>

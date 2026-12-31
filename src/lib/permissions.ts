@@ -1,17 +1,18 @@
-export const ROLES = ["superadmin", "pm", "marketing", "sales", "employee"] as const;
+export const ROLES = ["superadmin", "saleshead", "pm", "marketing", "sales", "employee"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABEL: Record<Role, string> = {
   superadmin: "Super Admin",
+  saleshead: "Sales Head",
   pm: "Project Manager",
   marketing: "Marketing",
   sales: "Sales",
   employee: "Employee",
 };
 
-const PREFIX: Record<Role, string> = { superadmin: "SA", pm: "PM", marketing: "MD", sales: "SD", employee: "EMP" };
+const PREFIX: Record<Role, string> = { superadmin: "SA", saleshead: "SH", pm: "PM", marketing: "MD", sales: "SD", employee: "EMP" };
 
-export const USERNAME_PATTERN = /^(SA|PM|MD|SD|EMP|HR)_\d{3}$/;
+export const USERNAME_PATTERN = /^(SA|SH|PM|MD|SD|EMP|HR)_\d{3}$/;
 
 /** An HR login (HR_001) is a normal employee account that can also open the HRM pages and Payroll. */
 export const isHr = (username: string) => /^HR_\d{3}$/i.test(username.trim());
@@ -40,20 +41,27 @@ export const ACTIONS = {
   /** Everyone's productivity ranking (HRM > Productivity). The Super Admin only; an HR login does not get it. */
   "productivity.view": ["superadmin"],
   "packages.manage": ["superadmin"],
-  "packages.view": ["superadmin", "sales"],
+  "packages.view": ["superadmin", "saleshead", "sales"],
   "own.view": ["superadmin"],
   "special.manage": ["superadmin"],
   "payments.record": ["sales", "superadmin"],
-  "sales.targets": ["superadmin"],
+  /** The whole sales team: overview, reports, each person's target, rate and commission. */
+  "sales.targets": ["superadmin", "saleshead"],
+  /** The Sales Head's own percentage: only the Super Admin sets it. */
+  "saleshead.rate": ["superadmin"],
+  /** The start and end day of the company sales target. */
+  "sales.deadline": ["superadmin"],
+  /** The team's payments, to look at only. Approving them stays with the Super Admin (payments.approve). */
+  "payments.team": ["saleshead"],
   "targets.own": ["sales"],
-  "targets.view": ["superadmin", "sales"],
-  "leads.manage": ["superadmin", "sales"],
+  "targets.view": ["superadmin", "saleshead", "sales"],
+  "leads.manage": ["superadmin", "saleshead", "sales"],
   "leads.delete": ["superadmin"],
   "leads.export": ["superadmin"],
   "payments.export": ["superadmin"],
   "payments.submit": ["sales"],
   "payments.approve": ["superadmin"],
-  "quotations.manage": ["superadmin", "sales"],
+  "quotations.manage": ["superadmin", "saleshead", "sales"],
   "clients.view": ["superadmin", "pm", "marketing"],
   "clients.delete": ["superadmin"],
   "projects.view": ["superadmin", "pm", "marketing"],
@@ -68,8 +76,8 @@ export const ACTIONS = {
   "reports.manage": ["superadmin", "pm"],
   "tasks.work": ["employee", "pm", "marketing"],
   /** Company tasks belong to nobody until someone takes them. */
-  "company.view": ["superadmin", "pm", "marketing", "sales", "employee"],
-  "company.take": ["pm", "marketing", "sales", "employee"],
+  "company.view": ["superadmin", "saleshead", "pm", "marketing", "sales", "employee"],
+  "company.take": ["saleshead", "pm", "marketing", "sales", "employee"],
   "company.manage": ["superadmin"],
   /** These four are the project actions a team lead (see TEAM_LEADS) must not get, so they have their own names: same people as "projects.manage". */
   "team.monitor": ["superadmin", "pm", "marketing"],
@@ -101,7 +109,14 @@ export function can(role: Role, action: Action, hr = false, lead = false, extra:
   return (ACTIONS[action] as readonly Role[]).includes(role);
 }
 
-/** Sales see only their own leads, quotations and payments; the Super Admin sees everything. */
-export function ownerScope(user: { role: Role; username: string }): Record<string, string> {
-  return user.role === "sales" ? { owner: user.username } : {};
+/** The people who work with the whole sales team's leads and quotations, not only their own. */
+export const seesSalesTeam = (role: Role) => role === "superadmin" || role === "saleshead";
+
+/** A Super Admin's private leads (Own projects). A lead without an `own` value is older than that field and counts as private. */
+export const PRIVATE_LEADS: Record<string, unknown> = { $nor: [{ owner: /^SA_/, own: { $ne: false } }] };
+
+/** Sales see only their own leads, quotations and payments; the Sales Head sees every lead but the Super Admin's private ones; the Super Admin sees everything. */
+export function ownerScope(user: { role: Role; username: string }): Record<string, unknown> {
+  if (user.role === "sales") return { owner: user.username };
+  return user.role === "saleshead" ? { ...PRIVATE_LEADS } : {};
 }

@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { thisWeek } from "./sales-range";
 import type { Role } from "./permissions";
+import { TEAM_LOGIN } from "./own";
 import { goalsFor } from "./sales-targets";
 import { Payroll } from "@/models/finance";
 import { Employee } from "@/models/hrms";
@@ -9,6 +10,7 @@ import { User } from "@/models/user";
 import { Lead } from "@/models/lead";
 import { Payment } from "@/models/payment";
 import { Quotation } from "@/models/quotation";
+import { SalesTarget } from "@/models/sales-target";
 
 export const HISTORY_RANGES = [
   { id: "today", label: "Today" },
@@ -72,16 +74,26 @@ export async function sellerFor(user: { role: Role; username: string; fullName?:
 
 export type Earned = { sales: number; rate: number; earned: number };
 
-/** Commission earned by each salesperson: approved payments in the period times their commission rate. */
+const isHead = (username: string) => /^SH_\d{3}$/.test(username);
+
+/** The Sales Head's percentage as the Super Admin set it. It never falls back to the default salesperson rate; 0 means it is not set yet. */
+async function headRate(username: string): Promise<number> {
+  return (await SalesTarget.findOne({ username }).select("rate").lean())?.rate ?? 0;
+}
+
+/** Commission earned by each person: approved payments in the period times their rate. A Sales Head earns on the whole team's payments. */
 export async function commissionEarned(usernames: string[], prefix: string): Promise<Map<string, Earned>> {
   const rows = usernames.length
     ? await Payment.aggregate<{ _id: string; n: number }>([{ $match: { owner: { $in: usernames }, status: "confirmed", ...(prefix ? { date: { $regex: `^${prefix}` } } : {}) } }, { $group: { _id: "$owner", n: { $sum: "$amount" } } }])
     : [];
   const sales = new Map(rows.map((r) => [r._id, r.n]));
+  const team = usernames.some(isHead)
+    ? (await Payment.aggregate<{ n: number }>([{ $match: { owner: TEAM_LOGIN, status: "confirmed", ...(prefix ? { date: { $regex: `^${prefix}` } } : {}) } }, { $group: { _id: null, n: { $sum: "$amount" } } }]))[0]?.n ?? 0
+    : 0;
   const out = new Map<string, Earned>();
   for (const username of usernames) {
-    const { rate } = await goalsFor(username);
-    const got = sales.get(username) ?? 0;
+    const rate = isHead(username) ? await headRate(username) : (await goalsFor(username)).rate;
+    const got = isHead(username) ? team : sales.get(username) ?? 0;
     out.set(username, { sales: got, rate, earned: Math.round(got * rate) / 100 });
   }
   return out;
@@ -91,9 +103,9 @@ export async function commissionEarned(usernames: string[], prefix: string): Pro
 export const commissionIn = (prefix: string) =>
   prefix ? { $or: [{ commissionMonth: { $regex: `^${prefix}` } }, { commissionMonth: { $in: [null, ""] }, month: { $regex: `^${prefix}` } }] } : {};
 
-/** Commission earned by the whole sales team in a period, how much payroll has paid, and what is still payable. */
+/** Commission earned by the whole sales team (with the Sales Head) in a period, how much payroll has paid, and what is still payable. */
 export async function commissionPayable(prefix: string): Promise<{ earned: number; paid: number; payable: number }> {
-  const staff = await User.find({ role: "sales", active: true }).select("username").limit(200).lean();
+  const staff = await User.find({ role: { $in: ["sales", "saleshead"] }, active: true }).select("username").limit(200).lean();
   const logins = staff.map((u) => u.username);
   const [earned, people] = await Promise.all([commissionEarned(logins, prefix), Employee.find({ username: { $in: logins } }).select("username").lean()]);
   const rows = people.length

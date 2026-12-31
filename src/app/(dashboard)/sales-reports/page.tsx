@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { param, type SearchParams } from "@/lib/pagination";
 import { dateRange, dayRange, readRange } from "@/lib/sales-range";
 import { Invoice } from "@/models/invoice";
-import { salesLeads } from "@/lib/own";
+import { salesLeads, teamOnly } from "@/lib/own";
 import { LEAD_STAGES, Lead } from "@/models/lead";
 import { Quotation } from "@/models/quotation";
 import { User } from "@/models/user";
@@ -28,7 +28,7 @@ export default async function SalesReportsPage({ searchParams }: { searchParams:
   const created = dateRange(range);
   const [sellers, invoices, leads] = await Promise.all([
     User.find({ role: "sales" }).select("username fullName").sort({ username: 1 }).lean(),
-    Invoice.find({ approval: "approved", ...(seller ? { salesOwner: seller } : {}), ...(days ? { date: days } : {}) }).select("quoteId amount").lean(),
+    Invoice.find({ approval: "approved", $and: [teamOnly(user.username, "salesOwner"), seller ? { salesOwner: seller } : {}], ...(days ? { date: days } : {}) }).select("quoteId amount").lean(),
     Lead.find({ ...(seller ? { owner: seller } : {}), ...(created ? { createdAt: created } : {}), ...salesLeads(user.username) }).select("status service owner").lean(),
   ]);
 

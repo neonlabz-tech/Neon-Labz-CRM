@@ -68,7 +68,7 @@ export async function importPlanAction(_: ActionState, formData: FormData): Prom
   const bad = (line: number, text: string) => errors.push(`Row ${line}: ${text}`);
   const marketingSet = await marketingUsernames();
   const anyTeam = user.role === "superadmin" ? await otherUsernames() : new Set<string>();
-  const guestClient = Boolean(await Client.exists({ code: project.clientCode, guest: true }));
+  const guestClient = Boolean(await Client.exists({ code: project.clientCode, $or: [{ guest: true }, { early: true }] }));
   const known = await Milestone.find({ projectId: project._id }).select("title department assignees startDate dueDate").lean();
   const outsideProject = (d: string) => Boolean(d) && ((project.startDate && d < project.startDate) || (project.dueDate && d > project.dueDate));
 

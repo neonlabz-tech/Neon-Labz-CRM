@@ -57,7 +57,8 @@ export function GoesToField({ defaultValue, defaultOwner, categories }: { defaul
         <option value="project">Project (Project manager)</option>
         <option value="marketing">Marketing team</option>
         <option value="both">Both: project and marketing</option>
-        {unassigned && <option value="own">Super Admin handles it (own)</option>}
+        {/* Only for a sale already saved this way: the Super Admin's menu has no Own projects section any more. */}
+        {unassigned && defaultValue === "own" && <option value="own">Super Admin handles it (own)</option>}
       </SelectField>
     </div>
   );

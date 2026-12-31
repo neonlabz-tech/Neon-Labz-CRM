@@ -12,7 +12,7 @@ const TAB: Record<string, string> = { quotation: "quotations", proposal: "propos
 export async function SpecialSummary() {
   await connectDb();
   const [types, kinds, quoted, recent] = await Promise.all([
-    SpecialClient.aggregate<{ _id: string; n: number }>([{ $group: { _id: "$type", n: { $sum: 1 } } }]),
+    SpecialClient.aggregate<{ _id: string; n: number }>([{ $match: { moved: { $ne: true } } }, { $group: { _id: "$type", n: { $sum: 1 } } }]),
     SpecialDoc.aggregate<{ _id: string; n: number }>([{ $group: { _id: "$kind", n: { $sum: 1 } } }]),
     SpecialDoc.aggregate<{ n: number }>([{ $match: { kind: "quotation" } }, { $group: { _id: null, n: { $sum: "$total" } } }]),
     SpecialDoc.find().select("kind number clientName title total createdAt").sort({ createdAt: -1 }).limit(5).lean(),

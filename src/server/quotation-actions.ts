@@ -87,8 +87,10 @@ export async function saveQuotationAction(_: ActionState, formData: FormData): P
 export async function deleteQuotationAction(id: string): Promise<ActionState> {
   const user = await requireAction("quotations.manage");
   await connectDb();
-  const quote = await Quotation.findOne({ _id: id, ...ownerScope(user) }).select("number leadId pdfUrl").lean();
-  if (!quote) return fail("Quotation not found.");
+  // The Sales Head's limit is on the lead (a quotation does not say whether its lead is private).
+  const head = user.role === "saleshead";
+  const quote = await Quotation.findOne({ _id: id, ...(head ? {} : ownerScope(user)) }).select("number leadId pdfUrl").lean();
+  if (!quote || (head && !(await Lead.exists({ leadId: quote.leadId, ...ownerScope(user) })))) return fail("Quotation not found.");
   if (await Payment.exists({ quoteId: quote._id }) || await Invoice.exists({ quoteId: quote._id })) {
     return fail("This quotation has payment or receipt records, so it cannot be deleted.");
   }

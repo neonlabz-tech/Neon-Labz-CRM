@@ -352,7 +352,7 @@ export function RichText({ label, name, value, defaultValue = "", onChange, plac
     if (!table) return;
     if (action === "row") {
       const next = document.createElement("tr");
-      Array.from(row.cells).forEach((currentCell) => {
+      Array.from(row.cells).forEach(() => {
         const made = document.createElement("td");
         made.appendChild(document.createElement("br"));
         next.appendChild(made);

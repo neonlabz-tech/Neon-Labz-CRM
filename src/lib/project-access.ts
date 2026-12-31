@@ -74,7 +74,7 @@ export async function visibleProjectFilter(user: Pick<SessionUser, "role" | "use
  * What the Super Admin sees when picking one account: that account's own projects, plus (for a Marketing account) every project that has a
  * marketing part, because Marketing works on those even when the Project Manager started them.
  */
-export function accountFilter(account: string): Record<string, unknown> {
+function accountFilter(account: string): Record<string, unknown> {
   // The whole PM or MD team: every project that has that team's part.
   if (account === "PM") return { type: { $in: ["software", "both"] } };
   if (account === "MD") return { type: { $in: ["marketing", "both"] } };
@@ -82,9 +82,9 @@ export function accountFilter(account: string): Record<string, unknown> {
 }
 
 /** Address values of the Super Admin's people views: pm=OTHER (all freelancers) or pm=OTHER_EMP_008 (one), pm=LEAD, pm=HR (all HR logins) or pm=HR_001 (one). */
-export const OTHER_ACCOUNT = "OTHER";
-export const LEAD_ACCOUNT = "LEAD";
-export const HR_ACCOUNT = "HR";
+const OTHER_ACCOUNT = "OTHER";
+const LEAD_ACCOUNT = "LEAD";
+const HR_ACCOUNT = "HR";
 
 /** Every team lead: the built-in ones (TEAM_LEADS) and the employees the Super Admin marked as a team lead in People & logins. */
 export async function teamLeadUsernames(): Promise<string[]> {
@@ -159,7 +159,7 @@ export async function validEmployeeCodes(codes: string[], by?: Pick<SessionUser,
 }
 
 /** Logins on the HR side: employees in an HR department and the HR_ logins. They run HR, not project work. */
-export async function hrUsernames(): Promise<Set<string>> {
+async function hrUsernames(): Promise<Set<string>> {
   await connectDb();
   const departments = await Department.find({ role: "hr" }).select("_id").lean();
   const rows = departments.length ? await Employee.find({ department: { $in: departments.map((d) => d._id) } }).select("username").lean() : [];

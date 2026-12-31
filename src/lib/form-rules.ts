@@ -1,4 +1,4 @@
-import { EMAIL_ERROR, PHONE_ERROR, formatPhone, validEmail, validSriLankanPhone } from "./phone";
+import { EMAIL_ERROR, PHONE_ERROR, formatPhone, validEmail, validPhone } from "./phone";
 
 export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -19,7 +19,7 @@ export function labelOf(el: Control): string {
 
 export const isPhoneField = (el: Control) => /phone/i.test(el.name) && !/digits/i.test(el.name) && el instanceof HTMLInputElement && el.type !== "checkbox";
 
-/** Live formatting while typing a phone number: 077-123-4567. */
+/** Live formatting while typing a phone number: 077-123-4567 or +1 416-555-0123. */
 export const formatPhoneField = (el: Control) => {
   const next = formatPhone(el.value);
   if (next !== el.value) el.value = next;
@@ -28,7 +28,7 @@ export const formatPhoneField = (el: Control) => {
 /** A date field that may not be earlier than another date field in the same form. */
 const NOT_BEFORE: Record<string, string> = { dueDate: "startDate", endDate: "startDate", to: "from" };
 const MUST_BE_POSITIVE = /^(amount|price)$/;
-export const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 8;
 
 /** The message to show under one control, or "" when its value is fine. */
 export function validateControl(el: Control, form: HTMLFormElement): string {
@@ -53,7 +53,7 @@ export function validateControl(el: Control, form: HTMLFormElement): string {
 
   if (el instanceof HTMLInputElement) {
     if (el.type === "email" || /email/i.test(el.name)) return validEmail(value) ? "" : EMAIL_ERROR;
-    if (isPhoneField(el)) return validSriLankanPhone(value) ? "" : PHONE_ERROR;
+    if (isPhoneField(el)) return validPhone(value) ? "" : PHONE_ERROR;
     if (el.type === "number") {
       const n = Number(value);
       if (!Number.isFinite(n)) return "Enter a number.";

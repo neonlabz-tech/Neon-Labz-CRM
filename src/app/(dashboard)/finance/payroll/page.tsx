@@ -15,7 +15,7 @@ import { isId } from "@/lib/project-access";
 import { Payroll } from "@/models/finance";
 import { Department, Employee } from "@/models/hrms";
 
-export const metadata = { title: "Finance · Payroll" };
+export const metadata = { title: "Finance · Salaries" };
 
 const previousMonth = (today: string) => {
   const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
@@ -56,9 +56,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <div className="mb-4 flex justify-end"><AddLink href="?new=1">Add payment</AddLink></div>
+      <div className="mb-4 flex justify-end"><AddLink href="?new=1">Add salary payment</AddLink></div>
       {(adding || editing) && (
-        <Panel title={editing ? "Edit payment" : "Add payment"} closeHref="/finance/payroll">
+        <Panel title={editing ? "Edit salary payment" : "Add salary payment"} closeHref="/finance/payroll">
           <PayrollForm employees={options} logins={Object.fromEntries(people.map((p) => [String(p._id), p.username]))} values={editing ? { id: String(editing._id), employee: String(editing.employee), base: String(editing.base), commission: String(editing.commission), commissionMonth: editing.commissionMonth || editing.month, date: editing.date, status: editing.status } : { employee: "", base: "", commission: "0", commissionMonth: previousMonth(todayISO()), date: todayISO(), status: "Non-paid" }} />
         </Panel>
       )}
@@ -66,7 +66,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         { name: "department", label: "All departments", value: department, options: departments.map((d) => ({ value: String(d._id), label: d.name })) },
         { name: "status", label: "All statuses", value: status, options: PAY_STATUSES.map((s) => ({ value: s, label: s })) },
       ]} />
-      {rows.length === 0 ? <EmptyState title="No payments for these filters" text="Change the period or add a payment." /> : (
+      {rows.length === 0 ? <EmptyState title="No salary payments for these filters" text="Change the period or add a salary payment." /> : (
         <DataTable
           rows={rows}
           rowKey={(r) => String(r._id)}

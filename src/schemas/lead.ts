@@ -9,6 +9,8 @@ export const leadSchema = z.object({
   id: z.string().optional(),
   date: day.optional(),
   business: z.string().trim().min(1, "Business or customer name is required.").max(160),
+  contactName: z.string().trim().max(120).default(""),
+  contactTitle: z.string().trim().max(120).default(""),
   phone: z.string().trim().min(1, "Phone is required."),
   email: z.string().trim().default(""),
   address: z.string().trim().max(300).default(""),

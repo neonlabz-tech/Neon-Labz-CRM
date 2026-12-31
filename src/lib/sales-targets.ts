@@ -2,10 +2,14 @@ import { SalesSetting, SalesTarget } from "@/models/sales-target";
 
 type Goals = { target: number; rate: number; leads: number; calls: number };
 
+/** The company target runs between these days until the Super Admin changes them on the dashboard. */
+const FIRST_START = "2026-12-01";
+const FIRST_DEADLINE = "2027-05-30";
+
 /** Company defaults, or zeros before the Super Admin has saved any. */
 export async function companyGoals() {
-  const saved = await SalesSetting.findOne({ key: "sales" }).select("monthlyTarget monthlyConversions dailyLeads dailyCalls defaultRate").lean();
-  return { monthlyTarget: saved?.monthlyTarget ?? 0, monthlyConversions: saved?.monthlyConversions ?? 0, dailyLeads: saved?.dailyLeads ?? 0, dailyCalls: saved?.dailyCalls ?? 0, defaultRate: saved?.defaultRate ?? 0 };
+  const saved = await SalesSetting.findOne({ key: "sales" }).select("monthlyTarget targetStart targetDeadline monthlyConversions dailyLeads dailyCalls defaultRate").lean();
+  return { monthlyTarget: saved?.monthlyTarget ?? 0, start: saved?.targetStart || FIRST_START, deadline: saved?.targetDeadline ?? FIRST_DEADLINE, monthlyConversions: saved?.monthlyConversions ?? 0, dailyLeads: saved?.dailyLeads ?? 0, dailyCalls: saved?.dailyCalls ?? 0, defaultRate: saved?.defaultRate ?? 0 };
 }
 
 /** A salesperson's own numbers; any left at zero fall back to the company defaults. */

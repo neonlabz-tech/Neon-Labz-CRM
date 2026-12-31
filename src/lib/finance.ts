@@ -1,12 +1,16 @@
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 export const PAY_STATUSES = ["Paid", "Non-paid"] as const;
+/** What clients paid; the CRM sets it by itself, so it can't be chosen for other income. */
+export const CLIENT_PAYMENT = "Client payment";
+export const OTHER_INCOME = "Other income";
+export const INCOME_CATEGORIES: readonly string[] = [OTHER_INCOME, "Gift", "Refund", "Bank interest"];
 export const DEFAULT_CATEGORIES = [
   "Office Rent", "Utility Bill", "Internet Connection", "Telephone Bill",
   "Software & Technology Expense", "Marketing & Sales Expense", "Legal & Administration Expense",
 ] as const;
 
 /** Dates are saved as YYYY-MM-DD, so a month filter is a simple prefix match. */
-export function periodPrefix(year: string, month: string): string {
+function periodPrefix(year: string, month: string): string {
   if (!/^\d{4}$/.test(year)) return "";
   return /^(0[1-9]|1[0-2])$/.test(month) ? `${year}-${month}` : year;
 }

@@ -23,10 +23,12 @@ function usePhase() {
 const CSS = `
 @keyframes nl-swing{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(-2deg)}}
 @keyframes nl-spark{0%,100%{opacity:1;transform:scale(1) rotate(0)}50%{opacity:.3;transform:scale(.6) rotate(25deg)}}
+@keyframes nl-drop{0%{opacity:0;transform:translateY(-10px) scale(.5)}100%{opacity:1;transform:none}}
+@keyframes nl-hop{0%,30%,100%{transform:none}15%{transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.nl-anim{animation:none!important}}
 `;
 
-/** A small Santa hat on the logo while it is Christmas, and a few sparkles on it for the New Year days. */
+/** A small Santa hat on the logo while it is Christmas, and the new year's number with a few sparkles for the New Year days. */
 export function LogoDecor({ compact, small = false }: { compact: boolean; small?: boolean }) {
   const season = usePhase();
   if (!season) return null;
@@ -35,12 +37,21 @@ export function LogoDecor({ compact, small = false }: { compact: boolean; small?
   const edge = small ? { stroke: "#111", strokeWidth: 1.6, strokeLinejoin: "round" as const } : {};
   const pos = small ? "left-0 top-[-9px]" : compact ? "left-1/2 -ml-3 top-[-5px]" : "left-[9px] top-[-6px]";
   if (season === "newyear") {
+    // From 26 December the coming year, on 1 January the year that just began; so it is right every year.
+    const now = new Date();
+    const year = String(now.getFullYear() + (now.getMonth() === 11 ? 1 : 0));
+    const place = small ? "left-[-3px] top-[-11px]" : compact ? "left-1/2 -ml-[17px] top-[-12px]" : "left-[3px] top-[-10px]";
     return (
-      <span aria-hidden className={`pointer-events-none absolute ${pos} h-5 w-6`}>
+      <span aria-hidden className={`pointer-events-none absolute ${place} h-8 w-[34px]`}>
         <style>{CSS}</style>
-        {[["2px", "6px", "0s"], ["12px", "0px", ".4s"], ["20px", "9px", ".8s"]].map(([l, t, d]) => (
-          <svg key={l} viewBox="0 0 10 10" className="nl-anim absolute h-2.5 w-2.5" style={{ left: l, top: t, animation: `nl-spark 1.6s ease-in-out ${d} 5` }}>
-            <path d="M5 0 6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8Z" fill="#fbbf24" />
+        <span className={`absolute inset-x-0 top-0 flex justify-center text-[12px] font-extrabold leading-none ${small ? "text-[#b45309]" : "text-[#fcd34d] [text-shadow:0_0_6px_rgba(251,191,36,.7)]"}`}>
+          {[...year].map((digit, i) => (
+            <span key={i} className="nl-anim inline-block" style={{ animation: `nl-drop .6s cubic-bezier(.3,1.5,.5,1) ${i * 0.15}s backwards, nl-hop 1.8s ease-in-out ${1 + i * 0.15}s 4` }}>{digit}</span>
+          ))}
+        </span>
+        {[["-5px", "9px", "0s"], ["31px", "3px", ".4s"], ["27px", "20px", ".8s"]].map(([l, t, d]) => (
+          <svg key={l} viewBox="0 0 10 10" className="nl-anim absolute h-2 w-2" style={{ left: l, top: t, animation: `nl-spark 1.6s ease-in-out ${d} 5` }}>
+            <path d="M5 0 6.2 3.8 10 5 6.2 6.2 5 10 3.8 6.2 0 5 3.8 3.8Z" fill={small ? "#d97706" : "#fbbf24"} />
           </svg>
         ))}
       </span>

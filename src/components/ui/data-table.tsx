@@ -29,12 +29,13 @@ function Row({ as, href, className, children }: { as: "tr" | "li"; href?: string
 }
 
 /** A table on tablet and desktop, a stack of cards on phones. The first column is the card title. */
-export function DataTable<T>({ rows, columns, rowKey, rowHref, compact = false, stickyLast = false, rowClass }: {
+export function DataTable<T>({ rows, columns, rowKey, rowHref, compact = false, stickyLast = false, rowClass, numberFrom }: {
   rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string;
   /** Where a click on the row goes (for example the edit window). */ rowHref?: (row: T) => string;
   /** Less space around every cell. */ compact?: boolean;
   /** Keeps the last column (the actions) in view while the other columns scroll sideways. */ stickyLast?: boolean;
   /** Extra classes for one row, for example a tint. Use solid colours when `stickyLast` is on. */ rowClass?: (row: T) => string | undefined;
+  /** Shows row numbers on the left. The value is how many rows come before this page (skipOf(page)), so page 2 goes on from page 1. */ numberFrom?: number;
 }) {
   const [title, ...rest] = columns;
   if (!title) return null;
@@ -43,11 +44,11 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, compact = false, 
       <ScrollBox className={cn(tableStyles.shell, "hidden md:block")}>
         <table className={tableStyles.table}>
           <thead className={tableStyles.head}>
-            <tr>{columns.map((c, i) => <th key={c.header} className={cn(tableStyles.th, compact && "px-3 py-3", c.center && "text-center", stickyLast && i === columns.length - 1 && stuck.th)}>{c.header}</th>)}</tr>
+            <tr>{numberFrom !== undefined && <th className={cn(tableStyles.th, "w-12 text-center", compact ? "px-3 py-3" : "px-4")}>#</th>}{columns.map((c, i) => <th key={c.header} className={cn(tableStyles.th, compact && "px-3 py-3", c.center && "text-center", stickyLast && i === columns.length - 1 && stuck.th)}>{c.header}</th>)}</tr>
           </thead>
           <tbody className={tableStyles.body}>
-            {rows.map((row) => (
-              <Row key={rowKey(row)} as="tr" href={rowHref?.(row)} className={cn(tableStyles.row, stickyLast && "hover:bg-brand-50", rowClass?.(row))}>{columns.map((c, i) => {
+            {rows.map((row, n) => (
+              <Row key={rowKey(row)} as="tr" href={rowHref?.(row)} className={cn(tableStyles.row, stickyLast && "hover:bg-brand-50", rowClass?.(row))}>{numberFrom !== undefined && <td className={cn(tableStyles.td, "text-center font-semibold text-muted", compact ? "px-3 py-2.5" : "px-4")}>{numberFrom + n + 1}</td>}{columns.map((c, i) => {
                 const content = c.cell(row);
                 const plain = typeof content === "string";
                 return <td key={c.header} title={plain ? content : undefined} className={cn(tableStyles.td, compact && "px-3 py-2.5", plain && tableStyles.text, c.center && "text-center", c.className, stickyLast && i === columns.length - 1 && stuck.td)}>{content}</td>;

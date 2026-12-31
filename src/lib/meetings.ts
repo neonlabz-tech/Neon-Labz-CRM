@@ -27,7 +27,7 @@ function matches(series: Series, iso: string): boolean {
   return weekday === undefined ? iso === series.startDate : dayOf(iso) === weekday;
 }
 
-export function meetingStatus(series: Series, iso: string): MeetingStatus {
+function meetingStatus(series: Series, iso: string): MeetingStatus {
   return (series.statusByDate?.[iso] as MeetingStatus | undefined) ?? "scheduled";
 }
 

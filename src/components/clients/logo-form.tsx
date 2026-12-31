@@ -10,7 +10,7 @@ import { initials } from "@/lib/utils";
 import { saveClientLogoAction } from "@/server/client-actions";
 
 /** The form that uploads, replaces or removes a client's logo. */
-export function LogoUpload({ code, hasLogo }: { code: string; hasLogo: boolean }) {
+function LogoUpload({ code, hasLogo }: { code: string; hasLogo: boolean }) {
   return (
     <ActionForm action={saveClientLogoAction} submit="Save logo" className="space-y-3">
       <input type="hidden" name="code" value={code} />

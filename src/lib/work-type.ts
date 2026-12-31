@@ -1,4 +1,4 @@
-export const WORK_TYPES = ["software", "marketing", "both"] as const;
+const WORK_TYPES = ["software", "marketing", "both"] as const;
 export type WorkType = (typeof WORK_TYPES)[number];
 
 /** Work a client buys, worked out from service / package names. "both" or a software + marketing mix is both. */
@@ -21,7 +21,7 @@ export const workTypeOfClient = (client: { workType?: string | null; service?: s
 /** Which clients a role works with. Clients saved before workType existed are placed by their service. */
 export function clientWorkFilter(role: string): Record<string, unknown> {
   const legacy = { workType: null };
-  const shared = { ownOnly: { $ne: true } };
+  const shared = { ownOnly: { $ne: true }, held: { $ne: true } };
   if (role === "pm") return { $and: [shared, { $or: [{ workType: { $in: ["software", "both"] } }, { ...legacy, service: { $not: new RegExp(MARKETING_WORDS, "i") } }] }] };
   if (role === "marketing") return { $and: [shared, { $or: [{ workType: { $in: ["marketing", "both"] } }, { ...legacy, service: new RegExp(MARKETING_WORDS, "i") }] }] };
   return {};

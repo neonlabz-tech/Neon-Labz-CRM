@@ -6,7 +6,7 @@ import { LEAD_SERVICES, LEAD_SOURCES, LEAD_STAGES } from "@/models/lead";
 import { saveLeadAction } from "@/server/lead-actions";
 
 export type LeadDefaults = {
-  id?: string; date: string; business?: string; phone?: string; email?: string; address?: string; businessType?: string;
+  id?: string; date: string; business?: string; contactName?: string; contactTitle?: string; phone?: string; email?: string; address?: string; businessType?: string;
   source?: string; service?: string; status?: string; notes?: string;
 };
 
@@ -20,6 +20,9 @@ export function LeadForm({ defaults, uid = "", own = false }: { defaults: LeadDe
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Business or customer name" name="business" id={id("business")} defaultValue={defaults.business} required />
         <Field label="Lead date" value={formatDay(defaults.date)} readOnly tabIndex={-1} className="cursor-not-allowed bg-canvas text-muted" aria-label="Lead date (set automatically)" />
+        {/* A lead saved before this box existed can still be edited without it. */}
+        <Field label="Main person" name="contactName" id={id("contactName")} defaultValue={defaults.contactName} maxLength={120} required={!editing} />
+        <Field label="Main person title" name="contactTitle" id={id("contactTitle")} defaultValue={defaults.contactTitle} maxLength={120} placeholder="Owner, manager" />
         <LeadPhone defaultValue={defaults.phone} leadId={defaults.id} uid={uid} />
         <Field label="Email" name="email" id={id("email")} type="email" defaultValue={defaults.email} required />
         <Field label="Address" name="address" id={id("address")} defaultValue={defaults.address} />

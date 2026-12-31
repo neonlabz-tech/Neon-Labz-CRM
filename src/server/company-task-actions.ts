@@ -17,9 +17,9 @@ import { User } from "@/models/user";
 import { companyTaskSchema } from "@/schemas/company-task";
 import type { ActionState } from "@/types";
 
-const PEOPLE = ["employee", "pm", "marketing", "sales"] as const;
+const PEOPLE = ["employee", "pm", "marketing", "sales", "saleshead"] as const;
 const NOT_FOUND = "That task was not found.";
-const refresh = () => { revalidatePath("/company-tasks"); revalidatePath("/my-work"); revalidateTag("company-open-tasks", "max"); };
+const refresh = () => { revalidatePath("/company-tasks"); revalidatePath("/my-work"); revalidateTag("company-open-tasks", "max"); revalidateTag("contribution-race", "max"); };
 const ok = (id: string) => mongoose.isValidObjectId(id);
 
 /** The role of the person who took a task and whether they are on the marketing side, to know who reviews it. */

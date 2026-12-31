@@ -2,7 +2,7 @@ import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
 /** Stored as the owner when a sale belongs to no salesperson. */
 export { UNASSIGNED } from "./manual-sale-values";
-export const MANUAL_SALE_STATUSES = ["pending", "confirmed", "rejected"] as const;
+export const MANUAL_SALE_STATUSES = ["pending", "expected", "confirmed", "rejected"] as const;
 /** Who does the work once the sale is confirmed: the project managers, the marketing team, both, or the Super Admin personally. */
 export const GOES_TO = ["project", "marketing", "both", "own"] as const;
 
@@ -30,6 +30,10 @@ const schema = new mongoose.Schema(
     collected: { type: Number, default: 0, min: 0 },
     status: { type: String, enum: MANUAL_SALE_STATUSES, default: "pending" },
     goesTo: { type: String, enum: GOES_TO, default: "project" },
+    /** The converted lead this price belongs to, when the Super Admin set it without a quotation. */
+    leadId: { type: String, default: "" },
+    /** "Expected" clients: the month (YYYY-MM) the first payment should arrive. */
+    expectedMonth: { type: String, default: "" },
     /** Added with "Add guest": an existing client, not a new sale. */
     guest: { type: Boolean, default: false },
     /** Set when the sale is confirmed and the client joins the paying clients. */

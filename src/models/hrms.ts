@@ -7,8 +7,8 @@ const department = new mongoose.Schema(
 );
 department.index({ name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
 
-// In development the model can outlive a change to its fields; drop the old one so the new fields are saved.
-if (mongoose.models.Employee && !mongoose.models.Employee.schema.path("workType")) mongoose.deleteModel("Employee");
+// In development the model can outlive a change to its fields or choices (such as a new employment status); drop the old one so the new ones are saved.
+if (process.env.NODE_ENV !== "production" && mongoose.models.Employee) mongoose.deleteModel("Employee");
 
 const employee = new mongoose.Schema(
   {

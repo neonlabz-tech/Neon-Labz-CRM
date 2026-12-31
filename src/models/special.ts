@@ -22,6 +22,8 @@ const clientSchema = new mongoose.Schema(
     sentAt: { type: Date, default: null },
     /** The Clients record made when the client is sent, so the PM and MD can start a project and milestones for it. */
     clientCode: { type: String, default: "" },
+    /** Moved to the normal clients: no longer listed here. The record stays so its documents and the people it was sent to keep working. */
+    moved: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -55,7 +57,7 @@ docSchema.index({ kind: 1, createdAt: -1 });
 
 // A model that was loaded before these fields existed is replaced while developing.
 if (process.env.NODE_ENV !== "production") {
-  if (mongoose.models.SpecialClient && !mongoose.models.SpecialClient.schema.path("sentTo")) mongoose.deleteModel("SpecialClient");
+  if (mongoose.models.SpecialClient && !mongoose.models.SpecialClient.schema.path("moved")) mongoose.deleteModel("SpecialClient");
   if (mongoose.models.SpecialDoc && !mongoose.models.SpecialDoc.schema.path("data")) mongoose.deleteModel("SpecialDoc");
 }
 

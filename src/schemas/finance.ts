@@ -29,6 +29,7 @@ export const categorySchema = z.object({ name: z.string().trim().min(1, "Enter a
 export const revenueSchema = z.object({
   id: z.string().optional(),
   salesPerson: z.string().trim().default(""),
+  category: z.string().trim().min(1, "Choose a category."),
   date: dayOf("Collection date is required."),
   description: z.string().trim().min(1, "Describe this revenue.").max(500),
   amount: positive,

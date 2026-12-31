@@ -1,8 +1,8 @@
 import { LEAD_SERVICES, LEAD_SOURCES, LEAD_STAGES } from "@/models/lead";
-import { formatPhone, phoneDigits } from "./phone";
+import { formatPhone, phoneDigits, validPhone } from "./phone";
 
 /** Splits CSV text into rows. Handles quotes, commas, semicolons or tabs, and a leading BOM. */
-export function parseCsv(text: string): string[][] {
+function parseCsv(text: string): string[][] {
   const source = String(text ?? "").replace(/^﻿/, "");
   const first = source.split(/\r?\n/, 1)[0] ?? "";
   const delimiter = [",", ";", "\t"].map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0]![0];
@@ -24,7 +24,7 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Accepts 2026-01-31 and 31/01/2026 style dates; anything else gives the fallback. */
-export function csvDate(value: string, fallback: string): string {
+function csvDate(value: string, fallback: string): string {
   const raw = String(value ?? "").trim();
   if (!raw) return fallback;
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
@@ -72,6 +72,8 @@ function headerMap(headers: string[]): Partial<Record<Field, number>> | null {
 }
 
 function phoneOf(value: string): string {
+  // A number from another country keeps its + and country code.
+  if (phoneDigits(String(value ?? "")).startsWith("+")) return validPhone(value) ? formatPhone(value) : "";
   let digits = String(value ?? "").replace(/\D/g, "");
   if (digits.startsWith("94") && digits.length > 10) digits = `0${digits.slice(2)}`;
   if (digits.length === 9) digits = `0${digits}`;

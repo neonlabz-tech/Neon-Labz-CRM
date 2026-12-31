@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArchiveProject } from "@/components/projects/project-actions";
 import { ProjectSeen } from "@/components/projects/project-seen";
 import { BulkUpload } from "@/components/projects/bulk-upload";
+import { InstallmentsCard } from "@/components/projects/installments-card";
 import { MilestonesBoard } from "@/components/projects/milestones-board";
 import { TeamForm } from "@/components/projects/team-form";
 import { Badge } from "@/components/ui/badge";
@@ -107,6 +108,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </Card>
         </div>
       )}
+
+      {can(user.role, "finance.view") && !fromWork && <InstallmentsCard clientCode={project.clientCode} clientName={project.clientName} />}
 
       {lanes.length > 0 && !isEmployee && !fromWork && <div className="mb-3 flex justify-end"><BulkUpload projectCode={project.code} /></div>}
       <MilestonesBoard projectStart={project.startDate} projectDue={project.dueDate} projectCode={project.code} type={type} role={projectRole(user)} username={user.username} milestones={shownMilestones} tasks={tasks} lanes={lanes} software={softwareEmployees} marketing={marketingEmployees} mixed={lanes.length > 1 ? mixedPool : poolFor(lanes[0] ?? "software")} />

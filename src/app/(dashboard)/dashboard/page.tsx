@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import { AdminDashboard } from "@/components/dashboard/admin";
 import { EmployeeDashboard } from "@/components/dashboard/employee";
 import { HrOverview } from "@/components/dashboard/hr";
-import { MarketingDashboard } from "@/components/dashboard/marketing";
-import { PmDashboard } from "@/components/dashboard/pm";
 import { SalesDashboard } from "@/components/dashboard/sales";
+import { SalesHeadDashboard } from "@/components/dashboard/sales-head";
 import type { SearchParams } from "@/lib/pagination";
 import { formatDateTime } from "@/lib/utils";
 import { markNoticesReadAction } from "@/server/notice-actions";
@@ -53,24 +52,23 @@ async function Notices({ username }: { username: string }) {
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser();
   const sp = await searchParams;
-  // Only the Super Admin, Sales and HR logins have a dashboard; everyone else starts on Productivity.
-  if (!user.hr && (user.role === "employee" || user.role === "pm" || user.role === "marketing")) redirect("/productivity");
+  // Only the Super Admin, the Sales Head, Sales and HR logins have a dashboard; everyone else starts on Productivity.
+  if (user.role === "pm" || user.role === "marketing" || (user.role === "employee" && !user.hr)) redirect("/productivity");
   const name = user.fullName || user.username;
   const board = {
     superadmin: <AdminDashboard username={user.username} sp={sp} />,
-    pm: <PmDashboard username={user.username} sp={sp} />,
-    marketing: <MarketingDashboard username={user.username} sp={sp} />,
+    saleshead: <SalesHeadDashboard username={user.username} sp={sp} />,
     sales: <SalesDashboard username={user.username} sp={sp} />,
     // An HR login (HR_001) sees the HR overview first, then the normal employee dashboard.
-    employee: user.hr ? <><HrOverview /><EmployeeDashboard username={user.username} name={name} sp={sp} /></> : <EmployeeDashboard username={user.username} name={name} sp={sp} />,
+    employee: <><HrOverview /><EmployeeDashboard username={user.username} name={name} sp={sp} /></>,
   }[user.role];
   return (
     <>
-      {/* Start/End my day is on the Productivity page for everyone but sales, who have no Productivity page. */}
-      {user.role === "sales" && <Suspense fallback={null}><StartDay username={user.username} /></Suspense>}
+      {/* Start/End my day is on the Productivity page for everyone but sales and the Sales Head, who have no Productivity page. */}
+      {(user.role === "sales" || user.role === "saleshead") && <Suspense fallback={null}><StartDay username={user.username} /></Suspense>}
       {board}
-      {/* The Project Manager and employees read these on the Notifications page, so the card is not repeated on their dashboard. */}
-      {user.role !== "pm" && user.role !== "employee" && <Notices username={user.username} />}
+      {/* An HR login reads these on the Notifications page, so the card is not repeated here. */}
+      {user.role !== "employee" && <Notices username={user.username} />}
     </>
   );
 }

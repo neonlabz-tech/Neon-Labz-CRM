@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
 import { requireAction } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { periodNote } from "@/lib/dashboard";
 import { todayISO } from "@/lib/dates";
 import { connectDb } from "@/lib/db";
@@ -25,11 +26,12 @@ type Status = "Paid" | "Part paid" | "In payroll" | "Pending" | "Nothing due" | 
  * the commission on it counts here as paid for that person and month.
  */
 export default async function SalesCommissionPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireAction("sales.targets");
+  const viewer = await requireAction("sales.targets");
+  const canPay = can(viewer.role, "payroll.manage", viewer.hr, viewer.lead, viewer.extra);
   const sp = await searchParams;
   const { year, month, prefix } = readPeriod(sp, todayISO());
   await connectDb();
-  const staff = await User.find({ role: "sales", active: true }).select("username fullName").sort({ username: 1 }).limit(200).lean();
+  const staff = await User.find({ role: { $in: ["sales", "saleshead"] }, active: true }).select("username fullName").sort({ username: 1 }).limit(200).lean();
   const logins = staff.map((u) => u.username);
   const [earned, employees] = await Promise.all([commissionEarned(logins, prefix), Employee.find({ username: { $in: logins } }).select("username").lean()]);
   const byLogin = new Map(employees.map((e) => [e.username, e._id]));
@@ -67,18 +69,18 @@ export default async function SalesCommissionPage({ searchParams }: { searchPara
           rows={rows}
           rowKey={(r) => r.username}
           columns={[
-            { header: "Salesperson", cell: (r) => <span>{r.name} <span className="font-normal text-muted">· {r.username}</span></span> },
-            { header: "Approved sales", cell: (r) => formatMoney(r.sales) },
+            { header: "Salesperson", cell: (r) => <span>{r.name} <span className="font-normal text-muted">· {r.username}</span>{r.username.startsWith("SH_") && <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">Sales Head</span>}</span> },
+            { header: "Approved sales", cell: (r) => <span>{formatMoney(r.sales)}{r.username.startsWith("SH_") && <span className="block text-xs text-muted">Whole team</span>}</span> },
             { header: "Rate", cell: (r) => `${r.rate}%` },
             { header: "Commission earned", cell: (r) => <span className="font-semibold">{formatMoney(r.earned)}</span> },
             { header: "Paid", cell: (r) => formatMoney(r.paid) },
             { header: "To pay", cell: (r) => <span className={r.balance > 0 ? "font-semibold text-danger" : ""}>{formatMoney(r.balance)}</span> },
             { header: "Status", cell: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge> },
-            { header: "Payroll", cell: (r) => (r.status === "Not in HR" ? <span className="text-xs text-muted">Add in HR first</span> : <Link prefetch={false} href={`/finance/payroll?q=${r.username}${year ? `&year=${year}` : ""}${month ? `&month=${month}` : ""}`} className="text-sm font-semibold text-brand-700 hover:underline">Open payroll</Link>) },
+            ...(canPay ? [{ header: "Payroll", cell: (r: (typeof rows)[number]) => (r.status === "Not in HR" ? <span className="text-xs text-muted">Add in HR first</span> : <Link prefetch={false} href={`/finance/payroll?q=${r.username}${year ? `&year=${year}` : ""}${month ? `&month=${month}` : ""}`} className="text-sm font-semibold text-brand-700 hover:underline">Open payroll</Link>) }] : []),
           ]}
         />
       )}
-      <p className="mt-3 text-xs text-muted">In Finance &gt; Payroll, choose the salesperson and the commission is filled in for you. When that payment is saved as Paid, it shows as Paid here. The person must also be added in HR with the same login.</p>
+      {canPay && <p className="mt-3 text-xs text-muted">In Finance &gt; Payroll, choose the salesperson and the commission is filled in for you. When that payment is saved as Paid, it shows as Paid here. The person must also be added in HR with the same login. A Sales Head earns a percentage of the whole team&apos;s approved sales.</p>}
     </>
   );
 }

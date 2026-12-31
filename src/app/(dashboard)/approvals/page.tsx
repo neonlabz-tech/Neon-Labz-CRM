@@ -115,10 +115,10 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
             <section className="mt-6 border-t border-line pt-4" aria-label="Payments">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold">Payments · {formatMoney(editing.collected)} of {formatMoney(editing.amount)}</h3>
-                {editing.status === "confirmed" && editing.amount - editing.collected > 0 && <SalePaymentButton id={String(editing._id)} code={editing.saleCode} balance={Math.round((editing.amount - editing.collected) * 100) / 100} today={today} />}
+                {(editing.status === "confirmed" || editing.status === "expected") && editing.amount - editing.collected > 0 && <SalePaymentButton id={String(editing._id)} code={editing.saleCode} balance={Math.round((editing.amount - editing.collected) * 100) / 100} today={today} />}
               </div>
               {(editing.payments ?? []).length === 0
-                ? <p className="text-sm text-muted">{editing.status === "confirmed" ? "No payments yet." : "Confirm the sale to start recording payments."}</p>
+                ? <p className="text-sm text-muted">{editing.status === "confirmed" || editing.status === "expected" ? "No payments yet." : "Confirm the sale to start recording payments."}</p>
                 : (
                   <ul className="divide-y divide-line rounded-xl border border-line text-sm">
                     {(editing.payments ?? []).map((p, i) => (
@@ -150,7 +150,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
               { header: "Collected", cell: (r) => formatMoney(r.collected) },
               { header: "Balance", cell: (r) => formatMoney(Math.max(0, r.amount - r.collected)) },
               { header: "Date", cell: (r) => r.date },
-              { header: "Status", cell: (r) => <Badge tone={r.status === "confirmed" ? "success" : r.status === "rejected" ? "danger" : "warning"}>{r.status === "confirmed" ? "Confirmed" : r.status === "rejected" ? "Rejected" : "Pending"}</Badge> },
+              { header: "Status", cell: (r) => <Badge tone={r.status === "confirmed" ? "success" : r.status === "rejected" ? "danger" : r.status === "expected" ? "info" : "warning"}>{r.status === "confirmed" ? "Confirmed" : r.status === "rejected" ? "Rejected" : r.status === "expected" ? "Not paid yet" : "Pending"}</Badge> },
               { header: "Bill", cell: (r) => (
                 (r.payments ?? []).length === 0 ? <span className="text-muted">—</span> : (
                   <span className="flex items-center gap-1.5">
@@ -161,7 +161,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
               ) },
               { header: "Actions", cell: (r) => r.guest ? <span className="text-xs text-muted">Leads, Guest</span> : (
                 <div className="flex items-center gap-2">
-                  {r.status === "confirmed" && r.amount - r.collected > 0 && <SalePaymentButton id={String(r._id)} code={r.saleCode} balance={Math.round((r.amount - r.collected) * 100) / 100} today={today} />}
+                  {(r.status === "confirmed" || r.status === "expected") && r.amount - r.collected > 0 && <SalePaymentButton id={String(r._id)} code={r.saleCode} balance={Math.round((r.amount - r.collected) * 100) / 100} today={today} />}
                   <ManualSaleActions id={String(r._id)} status={r.status} locked={(r.payments ?? []).length > 0} editHref={`/approvals?status=manual&edit=${String(r._id)}`} />
                 </div>
               ) },
